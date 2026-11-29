@@ -127,6 +127,20 @@ def test_excel_ratio_converter_discovery(c):
     assert url in locs and url in c.get("/llms.txt").text
 
 
+def test_guide_read_x_page(c):
+    path = "/guide/read-x-in-chinese"
+    url = f"https://chuhai.test{path}"
+    footer = c.get("/").text.split("<footer", 1)[1].split("</footer>", 1)[0]
+    assert f'href="{path}"' in footer
+    page = c.get(path)
+    assert page.status_code == 200 and f'<link rel="canonical" href="{url}">' in page.text
+    assert "用中文读 X 长文，有哪几种网站？" in page.text and '"@type": "Article"' in page.text
+    assert 'href="https://xnews.qiaomu.ai/" rel="noopener nofollow"' in page.text and 'href="/c/' in page.text
+    assert "Reading X long-form posts in Chinese" in c.get(path, headers={"Cookie": "ui=en"}).text
+    locs = [e.text for e in ET.fromstring(c.get("/sitemap.xml").content).iter("{http://www.sitemaps.org/schemas/sitemap/0.9}loc")]
+    assert url in locs and url in c.get("/llms.txt").text
+
+
 def test_like_counts_never_negative(c):
     assert c.post("/api/a/notes-on-taste/like").json() == {"likes": 1}
     assert c.post("/api/a/notes-on-taste/unlike").json() == {"likes": 0}

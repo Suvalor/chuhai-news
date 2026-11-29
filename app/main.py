@@ -27,6 +27,7 @@ from .mcp_tools import mcp
 HERE = Path(__file__).resolve().parent
 PAGE = 30
 EXCEL_RATIO_PATH = "/tools/excel-ratio-converter"
+GUIDE_X_PATH = "/guide/read-x-in-chinese"
 CJK = re.compile(r"[一-鿿]")
 # AI 搜索与用户实时读取：放行，回答里会引用并链接本站。模型训练爬虫：禁止（只对守规矩的爬虫有效，硬拦截在 Cloudflare）
 AI_SEARCH_BOTS = ["OAI-SearchBot", "ChatGPT-User", "Claude-SearchBot", "Claude-User", "PerplexityBot", "Perplexity-User",
@@ -409,6 +410,17 @@ def excel_ratio_converter(request: Request):
                   description=t["excelDesc"], ld=[ld, crumbs_ld([("chuhainews", base + "/"), (t["excelRatio"], url)])])
 
 
+@app.get(GUIDE_X_PATH, response_class=HTMLResponse)
+def guide_read_x(request: Request):
+    t, base = T[ui_of(request)], site_url(request)
+    url = base + GUIDE_X_PATH
+    org = {"@type": "Organization", "name": "chuhainews", "url": base + "/"}
+    ld = {"@context": "https://schema.org", "@type": "Article", "headline": t["guideX"], "description": t["guideXDesc"],
+          "url": url, "inLanguage": ["zh-CN", "en"], "dateModified": "2026-11-29", "author": org, "publisher": org}
+    return render(request, "index.html", view="guide-x", n=db.count_articles(), title=f"{t['guideX']} | chuhainews",
+                  description=t["guideXDesc"], ld=[ld, crumbs_ld([("chuhainews", base + "/"), (t["guideX"], url)])])
+
+
 @app.head("/a/{slug}.md", response_class=PlainTextResponse, include_in_schema=False)
 @app.get("/a/{slug}.md", response_class=PlainTextResponse)
 def article_md(request: Request, slug: str):
@@ -533,7 +545,7 @@ def sitemap(request: Request):
     base = site_url(request)
     arts = db.list_articles(sort="new", limit=50000)
     urls = [(base + "/", arts[0]["updated_at"] if arts else None)]
-    urls += [(base + "/about", None), (base + EXCEL_RATIO_PATH, None)]
+    urls += [(base + "/about", None), (base + EXCEL_RATIO_PATH, None), (base + GUIDE_X_PATH, None)]
     if arts:
         urls.append((base + "/rank", None))
     urls += [(base + tp["path"], tp["updated_at"]) for tp in topic_cards("zh")]
@@ -642,6 +654,7 @@ def llms(request: Request):
            f"Agent 可通过 MCP（Streamable HTTP）查询：{base}/mcp", ""]
     out += ["## 实用工具 / Tools", "",
             f"- [{T['zh']['excelRatio']} / {T['en']['excelRatio']}]({base + EXCEL_RATIO_PATH}): {T['zh']['excelDesc']}", ""]
+    out += ["## 指南 / Guides", "", f"- [{T['zh']['guideX']} / {T['en']['guideX']}]({base + GUIDE_X_PATH}): {T['zh']['guideXDesc']}", ""]
     tps = topic_cards("zh")
     if tps:
         out += ["## 专题 / Topics", ""]

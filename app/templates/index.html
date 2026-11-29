@@ -164,6 +164,67 @@
 {% endif %}
 </section>
 
+{% elif view == 'guide-x' %}
+{% set ext = ' rel="noopener nofollow"' %}
+<section class="wrap mast about">
+<span class="mono xs up red" data-rv>{{ t.guideXShort }}</span>
+{% if ui == 'zh' %}
+<h1 class="page-title f-zh" data-rv>{{ t.guideX }}</h1>
+<p class="deck-l" data-rv>X 上的长文越来越多，想用中文读，常见的去处有下面六个。各站信息取自它们自己的页面，核对于 2026 年 11 月 29 日。</p>
+<div class="prose" data-rv>
+<p>想读前沿 AI 研究和创始人长文的中文改写，去 X News；想读作者亲身做过的出海和 AI 实操，逐段对照原文，来 chuhainews；手上已经有一篇想读，用 xread 直接翻。</p>
+<h2 id="compare">六个站对比</h2>
+<div class="tbl" tabindex="0" role="region" aria-labelledby="compare"><table>
+<thead><tr><th>网站</th><th>是什么</th><th>中文怎么来</th><th>适合谁</th></tr></thead>
+<tbody>
+<tr><td><a href="https://xreads.info/"{{ ext|safe }}>XReads</a></td><td>英文精选站，每周手工挑选，450 篇，29 个分类</td><td>没有中文</td><td>读英文没障碍，想按主题找好文的人</td></tr>
+<tr><td><a href="https://xnews.qiaomu.ai/"{{ ext|safe }}>X News</a></td><td>乔木个人选编，收英文创始人长帖、X Articles 和 AI 视频，64 篇，每天 8 点更新</td><td>乔木风格的中文改写，不逐字翻译</td><td>想快速读懂前沿 AI 研究和创始人想法的人</td></tr>
+<tr><td><a href="https://aieii.com/categories/x-reading/"{{ ext|safe }}>AIEII X 深度阅读</a></td><td>精选海外从业者的 AI 长文</td><td>逐篇校对翻译，通常比原文晚三到五天。栏目最近一篇发于 2026 年 1 月 1 日</td><td>想读精校译文、不赶时效的人</td></tr>
+<tr><td><a href="https://twkit.io/longform"{{ ext|safe }}>TwKit 长文榜</a></td><td>X 中文区运营工具里的榜单，按书签和曝光给长文排名</td><td>不翻译</td><td>想知道中文区哪些长文最火的人</td></tr>
+<tr><td><a href="https://xread.page/zh-hans/"{{ ext|safe }}>xread</a></td><td>单篇翻译工具，贴上 X 长文链接就能读译文，支持 34 种语言</td><td>机器翻译，保留原排版，读全文要用 X 账号登录</td><td>手上已经有一篇想读的人</td></tr>
+<tr><td><a href="/">chuhainews</a>（本站）</td><td>收 X 上作者写自己做过的事的长文，按想解决的问题分 6 类，{{ n }} 篇</td><td>AI 逐段翻译，随时切回原文，没有逐篇人工校对</td><td>做出海、用 AI 干活，想把别人的经验拿去用的人</td></tr>
+</tbody></table></div>
+<h2 id="vs-x-news">chuhainews 和 X News 有什么不同</h2>
+<p>两个站都把 X 上的英文长文变成中文，读到的东西不一样。</p>
+<p>X News 的中文是乔木改写的，读到的是改写后的版本，顺口，但和原文不一一对应。chuhainews 逐段翻译，每段都能切回原文，要引用、要核对数字时用得上。</p>
+<p>两边挑的文章也不一样。X News 首页近期多是 Anthropic、OpenAI 这类前沿实验室的研究文章，也有 Karpathy、Simon Willison 的长帖。chuhainews 看作者自己做过什么，比如 <a href="/a/how-uber-evals-1-million-agent-skill-invocations-a-month">Uber 怎么每月评测 100 万次智能体调用</a>，一个独立开发者的应用怎么拿到第一笔 1000 美元收入。</p>
+<p>X News 分图文和视频，按收录时间排，每天早上 8 点更新。chuhainews 按想解决的问题分 6 类，另有一个按互动数据排的排行榜，更新不定时，篇数也少一些。</p>
+<p>前沿动态可以看 X News，准备动手时再来 chuhainews 看做过的人怎么做。</p>
+<h2 id="limits">我们还没做好的</h2>
+<ul><li>译文由 AI 翻译，没有逐篇人工校对，可能有误译，请以原文为准。</li><li>2026 年 11 月 16 日才开始收录，篇数还少。</li><li>只收文字，不收视频。</li><li>只有部分文章有编者导读。</li></ul>
+<h2 id="how-to-use">怎么用 chuhainews</h2>
+<ul><li>按问题找：{% for c in cats %}<a href="/c/{{ c.key }}">{{ c.zh }}</a>{{ '、' if not loop.last }}{% endfor %}六个分类。</li><li>看最热：<a href="/rank">排行榜</a>按阅读、点赞、收藏排序。</li><li>订阅：<a href="/feed.xml">RSS</a>。</li><li>给 AI 用：<a href="/llms.txt">llms.txt</a>，每篇文章网址后加 <code>.md</code> 可取 Markdown 版本。</li></ul>
+</div>
+{% else %}
+<h1 class="page-title f-en" data-rv>{{ t.guideX }}</h1>
+<p class="deck-l" data-rv>Six common places to read X long-form posts in Chinese. Details come from each site’s own pages, checked on 29 November 2026.</p>
+<div class="prose" data-rv>
+<p>For Chinese rewrites of frontier AI research and founder essays, use X News. For first-hand accounts of going global and working with AI, translated paragraph by paragraph beside the original, use chuhainews. If you already have one post you want to read, paste it into xread.</p>
+<h2 id="compare">Six sites compared</h2>
+<div class="tbl" tabindex="0" role="region" aria-labelledby="compare"><table>
+<thead><tr><th>Site</th><th>What it is</th><th>How the Chinese is made</th><th>Best for</th></tr></thead>
+<tbody>
+<tr><td><a href="https://xreads.info/"{{ ext|safe }}>XReads</a></td><td>English curation site, hand-picked weekly; 450 articles in 29 categories</td><td>No Chinese</td><td>Readers comfortable in English who browse by topic</td></tr>
+<tr><td><a href="https://xnews.qiaomu.ai/"{{ ext|safe }}>X News</a></td><td>Curated by Qiaomu: English founder posts, X Articles and AI videos; 64 entries, updated daily at 8:00 (UTC+8)</td><td>Chinese rewrites in Qiaomu’s own style, not word-for-word</td><td>Readers who want frontier AI research and founder thinking, fast</td></tr>
+<tr><td><a href="https://aieii.com/categories/x-reading/"{{ ext|safe }}>AIEII X Deep Reading</a></td><td>Selected AI long reads by practitioners outside China</td><td>Proofread translations, usually three to five days after the original. Latest entry dated 1 January 2026</td><td>Readers who want polished translations and are not in a hurry</td></tr>
+<tr><td><a href="https://twkit.io/longform"{{ ext|safe }}>TwKit long-form chart</a></td><td>A chart inside a growth tool for Chinese-language X, ranking posts by bookmarks and impressions</td><td>No translation</td><td>Readers who want to know which Chinese posts are popular</td></tr>
+<tr><td><a href="https://xread.page/"{{ ext|safe }}>xread</a></td><td>Single-article translator: paste an X article link and read it in one of 34 languages</td><td>Machine translation keeping the original layout; reading the full text needs an X login</td><td>Readers who already have one post in mind</td></tr>
+<tr><td><a href="/">chuhainews</a> (this site)</td><td>X long reads where authors describe what they did themselves, sorted into six categories by the problem you want to solve; {{ n }} articles</td><td>AI translation paragraph by paragraph, switchable to the original; not reviewed by a person</td><td>People going global or working with AI who want to reuse others’ experience</td></tr>
+</tbody></table></div>
+<h2 id="vs-x-news">How chuhainews differs from X News</h2>
+<p>Both turn English long reads from X into Chinese, but you end up reading different things.</p>
+<p>X News publishes Qiaomu’s Chinese rewrites. They read smoothly but do not map line by line to the original. chuhainews translates paragraph by paragraph, and any paragraph can be switched back to the original, which helps when you need to quote or check a number.</p>
+<p>They also pick different pieces. Recent entries on the X News front page are mostly research write-ups from frontier labs such as Anthropic and OpenAI, plus long posts by Karpathy and Simon Willison. chuhainews looks for authors describing their own work, such as <a href="/a/how-uber-evals-1-million-agent-skill-invocations-a-month">how Uber evaluates a million agent skill invocations a month</a>, or how an indie developer’s app earned its first $1,000.</p>
+<p>X News splits entries into text and video, sorts them by date collected and updates every morning. chuhainews sorts articles into six categories, keeps a ranking based on engagement, updates irregularly and has fewer articles.</p>
+<p>Read X News for what is new at the frontier; come to chuhainews when you are about to build something and want to see how others did it.</p>
+<h2 id="limits">What we have not got right yet</h2>
+<ul><li>Translations are made by AI and not reviewed by a person, so they may contain errors. The original is the reference.</li><li>We started collecting on 16 November 2026, so there are still few articles.</li><li>Text only, no video.</li><li>Only some articles have an editor’s note.</li></ul>
+<h2 id="how-to-use">Using chuhainews</h2>
+<ul><li>Browse by problem: {% for c in cats %}<a href="/c/{{ c.key }}">{{ c.en }}</a>{{ ', ' if not loop.last }}{% endfor %}.</li><li>Most read: the <a href="/rank">ranking</a> sorts by views, likes and saves.</li><li>Subscribe: <a href="/feed.xml">RSS</a>.</li><li>For AI: <a href="/llms.txt">llms.txt</a>; add <code>.md</code> to any article URL for Markdown.</li></ul>
+</div>
+{% endif %}
+</section>
+
 {% elif view == 'excel-ratio' %}
 {% include "_excel_ratio_converter.html" %}
 
@@ -206,6 +267,7 @@
         <li><a href="/about">{{ t.about }}</a></li>
         <li><a href="/about#editorial-standards">{{ t.footStandards }}</a></li>
         <li><a href="/about#copyright">{{ t.footRights }}</a></li>
+        <li><a href="{{ url_for('guide_read_x').path }}">{{ t.guideXShort }}</a></li>
       </ul>
     </div>
     <div>

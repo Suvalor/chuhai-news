@@ -336,6 +336,11 @@ html:has(.home-nav) { scroll-padding-top: 156px; }
 .prose { max-width: 720px; margin-top: var(--sp-5); font-family: var(--text); font-size: var(--fs-lg); line-height: 1.8; }
 .prose h2 { font-family: var(--mono); font-size: var(--fs-sm); letter-spacing: .12em; text-transform: uppercase; color: var(--red); margin: var(--sp-5) 0 var(--sp-2); }
 .prose ul { margin: 0; padding-left: 1.2em; }
+.prose p + p { margin-top: var(--sp-3); }
+.prose .tbl { overflow-x: auto; margin: var(--sp-3) 0; }
+.prose table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: var(--fs-md); line-height: 1.6; }
+.prose th, .prose td { text-align: left; vertical-align: top; padding: 10px 8px; border-bottom: 1px solid var(--line); }
+.prose th { font-family: var(--mono); font-size: var(--fs-xs); letter-spacing: .08em; color: var(--mute); border-bottom-color: var(--ink); }
 .prose a { border-bottom: 1px solid var(--red); }
 .credit { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .credit a { color: var(--ink); border-bottom: 1px solid var(--red); }
