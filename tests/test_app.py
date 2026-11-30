@@ -141,6 +141,20 @@ def test_guide_read_x_page(c):
     assert url in locs and url in c.get("/llms.txt").text
 
 
+def test_guide_google_ads_page(c):
+    path = "/guide/google-ads-account"
+    url = f"https://chuhai.test{path}"
+    footer = c.get("/").text.split("<footer", 1)[1].split("</footer>", 1)[0]
+    assert f'href="{path}"' in footer
+    page = c.get(path)
+    assert page.status_code == 200 and f'<link rel="canonical" href="{url}">' in page.text
+    assert "谷歌广告（Google Ads）怎么开户" in page.text and '"@type": "Article"' in page.text and "¥798.64" in page.text
+    en = c.get(path, headers={"Cookie": "ui=en"}).text
+    assert "How to open and run a Google Ads account" in en and "CN¥25.30–798.64" in en
+    locs = [e.text for e in ET.fromstring(c.get("/sitemap.xml").content).iter("{http://www.sitemaps.org/schemas/sitemap/0.9}loc")]
+    assert url in locs and url in c.get("/llms.txt").text
+
+
 def test_like_counts_never_negative(c):
     assert c.post("/api/a/notes-on-taste/like").json() == {"likes": 1}
     assert c.post("/api/a/notes-on-taste/unlike").json() == {"likes": 0}
