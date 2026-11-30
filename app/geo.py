@@ -15,7 +15,9 @@ from . import db
 PLATFORMS = ("chatgpt", "gemini", "perplexity", "grok")
 BOTS = ("OAI-SearchBot","PerplexityBot","Claude-SearchBot","DuckAssistBot","Applebot")
 SOURCES = {"chatgpt.com":"chatgpt","chat.openai.com":"chatgpt","perplexity.ai":"perplexity",
-           "gemini.google.com":"gemini","grok.com":"grok","copilot.microsoft.com":"copilot","claude.ai":"claude"}
+           "gemini.google.com":"gemini","grok.com":"grok","copilot.microsoft.com":"copilot","claude.ai":"claude",
+           "meta.ai":"meta","l.meta.ai":"meta","doubao.com":"doubao","kimi.com":"kimi","kimi.moonshot.cn":"kimi",
+           "chat.deepseek.com":"deepseek","yuanbao.tencent.com":"yuanbao"}
 SELF = "chuhainews.com"
 BRAND = re.compile(r"\bchuhai\s*news\b",re.I)
 URL_RE = re.compile(r"https?://[^\s<>\[\]\"'）)]+",re.I)
@@ -110,7 +112,7 @@ def analyze(text, urls, competitors):
 
 def source_for(utm, referer):
     u=(utm or "").strip().lower()
-    if u in PLATFORMS or u in ("copilot","claude"): return u
+    if u in PLATFORMS or u in SOURCES.values(): return u
     for val in (u,domain(referer or "")):
         for host,source in SOURCES.items():
             if val==host or val=="www."+host: return source

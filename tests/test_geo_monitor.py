@@ -23,6 +23,16 @@ def monitor(tmp_path, monkeypatch):
     return tmp_path
 
 
+def test_source_for_ai_platforms():
+    # 2026-11-30 Cloudflare 报告里出现 l.meta.ai 来访，名单没收它，ai_referrals 一直是 0
+    cases={"https://l.meta.ai/?u=x":"meta","https://www.meta.ai/":"meta","https://www.doubao.com/chat/1":"doubao",
+           "https://www.kimi.com/":"kimi","https://chat.deepseek.com/a/chat/s/1":"deepseek",
+           "https://yuanbao.tencent.com/chat":"yuanbao","https://chatgpt.com/c/1":"chatgpt",
+           "https://www.google.com/":"","https://evil-doubao.com/":""}
+    for ref,src in cases.items(): assert geo.source_for(None,ref)==src,ref
+    assert geo.source_for("doubao",None)=="doubao" and geo.source_for("claude",None)=="claude"
+
+
 def test_referrals_and_admin(monitor):
     with closing(TestClient(app)) as c:
         for _ in range(2): assert c.get("/?utm_source=chatgpt.com",headers={"User-Agent":"Browser"}).status_code==200
