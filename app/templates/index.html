@@ -225,6 +225,9 @@
 {% endif %}
 </section>
 
+{% elif view == 'guide-ads' %}
+{% include "_guide_google_ads.html" %}
+
 {% elif view == 'excel-ratio' %}
 {% include "_excel_ratio_converter.html" %}
 
@@ -268,6 +271,7 @@
         <li><a href="/about#editorial-standards">{{ t.footStandards }}</a></li>
         <li><a href="/about#copyright">{{ t.footRights }}</a></li>
         <li><a href="{{ url_for('guide_read_x').path }}">{{ t.guideXShort }}</a></li>
+        <li><a href="{{ url_for('guide_google_ads').path }}">{{ t.guideAdsShort }}</a></li>
       </ul>
     </div>
     <div>

@@ -123,7 +123,7 @@ def track(request):
     source=source_for(request.query_params.get("utm_source"),request.headers.get("referer"))
     if not source: return
     path=request.url.path
-    if not (path in ("/","/rank","/about","/search","/saved") or path.startswith(("/a/","/c/","/u/","/t/","/weekly/","/monthly/","/tools/"))): return
+    if not (path in ("/","/rank","/about","/search","/saved") or path.startswith(("/a/","/c/","/u/","/t/","/weekly/","/monthly/","/tools/","/guide/"))): return
     if len(path)>500: return
     ua=request.headers.get("user-agent","")[:1000]
     if re.search(r"bot|crawler|spider|curl|wget",ua,re.I): return
