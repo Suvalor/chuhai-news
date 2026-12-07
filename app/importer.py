@@ -72,12 +72,12 @@ def note_title(text, limit=110):
     first = (text or "").strip().split("\n")[0]
     s = re.split(r"(?<=[.!?。！？])\s", first, maxsplit=1)[0]
     return s if len(s) <= limit else s[:limit].rsplit(" ", 1)[0] + "…"
-def deepseek(system, payload):
+def deepseek(system, payload, timeout=600):
     r = http_json("https://api.deepseek.com/chat/completions", {
         "model": os.getenv("DEEPSEEK_MODEL", "deepseek-flash"), "response_format": {"type": "json_object"},
         "messages": [{"role": "system", "content": system},
                      {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]},
-        {"Authorization": "Bearer " + os.environ["DEEPSEEK_API_KEY"]}, timeout=600)
+        {"Authorization": "Bearer " + os.environ["DEEPSEEK_API_KEY"]}, timeout=timeout)
     return json.loads(r["choices"][0]["message"]["content"])
 
 

@@ -127,7 +127,8 @@ def init():
         for col, typ in [*((f"src_{f}", "INTEGER DEFAULT 0") for f in COUNTS), ("cover", "TEXT DEFAULT ''"),
                          ("editor_take", "TEXT NOT NULL DEFAULT ''"),
                          ("license_status", "TEXT NOT NULL DEFAULT 'unknown'"),
-                         ("license_proof", "TEXT NOT NULL DEFAULT ''")]:  # 旧库补列
+                         ("license_proof", "TEXT NOT NULL DEFAULT ''"),
+                         ("score", "INTEGER"), ("score_detail", "TEXT NOT NULL DEFAULT ''")]:  # 旧库补列
             if col not in cols:
                 con.execute(f"ALTER TABLE articles ADD COLUMN {col} {typ}")
         con.execute("PRAGMA journal_mode=WAL")
@@ -144,6 +145,7 @@ def _row(r):
     d = dict(r)
     d["paras"] = json.loads(d["paras"])
     d["has_trans"] = bool(d["title_t"]) and any(p[1] for p in d["paras"])
+    d["score_info"] = json.loads(d.get("score_detail") or "{}")  # 原列保持字符串，整行回写时不出错
     return d
 
 
@@ -177,8 +179,10 @@ def _max_hot(con):
 
 
 def list_articles(*, cat=None, author=None, q=None, slugs=None, sort="hot", status="published",
-                  limit=50, offset=0, with_body=False, created_since=None, created_before=None):
+                  limit=50, offset=0, with_body=False, created_since=None, created_before=None, min_score=None):
     where, args = [], []
+    if min_score is not None:  # 未评分的照常展示
+        where.append("(a.score IS NULL OR a.score>=?)"); args.append(min_score)
     if status:
         where.append("a.status=?"); args.append(status)
     if created_since is not None:
@@ -345,7 +349,7 @@ def upsert_article(d):
                     published_at=d.get("published_at") or ts, updated_at=ts)
         counts = {f: d[f] for f in COUNTS if d.get(f) is not None}
         # Only explicit editorial inputs may change these fields; webhook refreshes preserve them.
-        vals.update({k: d[k] for k in ("editor_take", "license_status", "license_proof") if k in d})
+        vals.update({k: d[k] for k in ("editor_take", "license_status", "license_proof", "score", "score_detail") if k in d})
         if old:
             con.execute(f"UPDATE articles SET {', '.join(k + '=?' for k in vals)} WHERE id=?", [*vals.values(), old["id"]])
             for f, n in counts.items():
@@ -358,7 +362,7 @@ def upsert_article(d):
 
 def update_article(id, fields):
     allowed = {"title", "title_t", "slug", "lang", "author", "cat", "source_url", "summary", "cover", "paras", "mins",
-               "status", "published_at", "editor_take", "license_status", "license_proof"}
+               "status", "published_at", "editor_take", "license_status", "license_proof", "score", "score_detail"}
     fields = {k: v for k, v in fields.items() if k in allowed}
     if "paras" in fields:
         fields["paras"] = json.dumps(fields["paras"], ensure_ascii=False)

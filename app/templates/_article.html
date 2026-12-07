@@ -14,6 +14,7 @@
 </div>
 </header>
 {% if a.summary %}<aside class="intro" aria-label="{{ t.introLabel }}"><span class="mono xs up red">{{ t.introLabel }}</span><p>{{ a.summary }}</p></aside>{% endif %}
+{% set sd = a.score_info %}{% if sd %}<aside class="intro score" aria-label="{{ t.scoreLabel }}"><span class="mono xs up red">{{ t.scoreLabel }} {{ sd.score }} / 100 · {{ sd.grade }}</span>{% if sd.reason %}<p><b>{{ t.scoreReason }}：</b>{{ sd.reason }}</p>{% endif %}{% if sd.takeaway %}<p><b>{{ t.scoreTakeaway }}：</b>{{ sd.takeaway }}</p>{% endif %}</aside>{% endif %}
 {% if a.editor_take %}<section class="intro editorial-take"><h2 class="mono xs up red">{{ t.editorTake }}</h2><span class="mono xs mute">{% if editor %}<a href="/about#editor">{{ editor.name }}</a>{% else %}chuhainews {{ '编辑部' if ui == 'zh' else 'editorial team' }}{% endif %}</span>{% for paragraph in a.editor_take.split('\n\n') %}{% if paragraph.strip() %}<p>{{ paragraph }}</p>{% endif %}{% endfor %}</section>{% endif %}
 {% if a.license_status == 'granted' and a.license_proof %}<p class="mono xs mute">{{ t.licensed }}</p>{% endif %}
 <div class="art-body" data-body>

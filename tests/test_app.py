@@ -64,7 +64,8 @@ def test_webhook_rejects_invalid_batch_atomically(c):
 def test_webhook_upsert_is_idempotent(c):
     r = signed(c, ART)
     assert r.status_code == 200 and r.json()["results"][0] == {
-        "external_id": "x:1", "slug": "notes-on-taste", "created": True, "url": "https://chuhai.test/a/notes-on-taste"}
+        "external_id": "x:1", "slug": "notes-on-taste", "created": True, "url": "https://chuhai.test/a/notes-on-taste",
+        "status": "published", "score": None}
     r = signed(c, {**ART, "title_translated": "关于品味"})
     assert r.json()["results"][0]["created"] is False
     assert c.post("/api/webhook", json=[ART2], headers={"Authorization": "Bearer s3cret"}).status_code == 200

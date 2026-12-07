@@ -5,7 +5,9 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
 
-from . import db, indexnow
+from concurrent.futures import ThreadPoolExecutor
+
+from . import db, indexnow, score
 
 # 推送参数的 JSON Schema：GET /api/webhook 原样返回，MCP 写入工具也用它作参数定义
 SCHEMA = json.loads((Path(__file__).parent / "webhook_schema.json").read_text())
@@ -166,11 +168,16 @@ def publish(items, base, via="WebHook"):
         except ValueError as e:
             db.log_webhook(False, 422, f"{via}：第 {i} 篇：{e}")
             raise BatchError(str(e), i)
+    with ThreadPoolExecutor(16) as ex:  # 校验全过才评分；评分失败的文章照常入库。shortcut: 单篇约 10 秒，100 篇一批约 70 秒，逼近 Cloudflare 100 秒超时；常超时就改成后台评分
+        for d, s in zip(clean, ex.map(score.rate, clean)):
+            score.apply(d, s)
     results, changed = [], []
     for d in clean:
         was = db.article_status(d["external_id"])
         slug, created = db.upsert_article(d)
-        results.append({"external_id": d["external_id"], "slug": slug, "created": created, "url": f"{base}/a/{quote(slug)}"})
+        s = json.loads(d.get("score_detail") or "null")
+        results.append({"external_id": d["external_id"], "slug": slug, "created": created, "url": f"{base}/a/{quote(slug)}",
+                        "status": d["status"], "score": s and {k: s[k] for k in ("score", "grade", "reason", "takeaway")}})
         if "published" in (was, d["status"]):  # 新发布、更新或下架都通知；一直是草稿的不外泄
             changed.append(results[-1]["url"])
     indexnow.notify(changed)

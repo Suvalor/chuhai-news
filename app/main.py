@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.background import BackgroundTask
 
-from . import db, geo, importer, indexnow, limits
+from . import db, geo, importer, indexnow, limits, score
 from starlette.concurrency import run_in_threadpool
 import logging
 from .i18n import HOT_QUERIES, T, count, fmt
@@ -204,7 +204,7 @@ def home(request: Request):
     authors = [a for a in db.authors() if a["n"]]
     topics = topic_cards(ui)
     page = page_of(request)
-    rows = deco(db.list_articles(sort="collected", limit=PAGE + 1, offset=(page - 1) * PAGE), ui)
+    rows = deco(db.list_articles(sort="collected", limit=PAGE + 1, offset=(page - 1) * PAGE, min_score=score.HOME_MIN), ui)
     items = rows[:PAGE]
     # 收录日采用北京时间，原帖日期仍保留在文章卡片。
     beijing = timezone(timedelta(hours=8))
@@ -217,7 +217,7 @@ def home(request: Request):
             groups.append({"date": day.isoformat(), "label": label, "items": []})
         groups[-1]["items"].append(item)
     recent = (datetime.now(timezone.utc) - timedelta(days=3)).isoformat()
-    hot5 = deco(db.list_articles(sort="hot", created_since=recent, limit=5), ui)
+    hot5 = deco(db.list_articles(sort="hot", created_since=recent, limit=5, min_score=score.HOME_MIN), ui)
     t = T[ui]
     return render(request, "index.html", view="home", cats=cats, hot5=hot5, groups=groups,
                   authors=authors, topics=topics, total=sum(c["n"] for c in cats),
