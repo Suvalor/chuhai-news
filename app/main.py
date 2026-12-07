@@ -160,7 +160,7 @@ def render(request, name, status=200, **kw):
 def org_ld(base, ui):
     # 全站唯一的品牌实体：所有页面用同一个 @id 指向它，Google 才会合并成一个实体
     email = os.getenv("CONTACT_EMAIL", "").strip()
-    return {"@type": "Organization", "@id": base + "/#org", "name": "chuhainews", "alternateName": "Chuhai News",
+    return {"@type": "Organization", "@id": base + "/#org", "name": "chuhainews", "alternateName": ["Chuhai News", "出海新闻"],
             "url": base + "/", "description": T[ui]["siteDesc"], "sameAs": ["https://x.com/BujiasAmericano"],
             **({"email": email} if email else {})}
 
