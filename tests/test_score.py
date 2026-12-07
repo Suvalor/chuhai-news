@@ -1,4 +1,4 @@
-"""文章评分：推送时 DeepSeek 打分，服务器核算总分；<70 不上首页，<60 下架；评分失败照常发布。"""
+"""文章评分：推送时 DeepSeek 打分，服务器核算总分；<70 不上首页，<40 下架；评分失败照常发布。"""
 import json
 from contextlib import closing
 
@@ -116,3 +116,8 @@ def test_deepseek_reply_with_trailing_text_and_retry(monkeypatch):
     monkeypatch.setattr(importer, "deepseek", flaky)
     art = {"external_id": "x:r", "title": "T", "paras": [["Body.", ""]]}
     assert score.rate(art)["score"] == 89 and len(calls) == 2
+
+
+def test_keep_threshold_is_40():
+    assert score.apply({"status": "published"}, {"score": 40, "grade": "C"})["status"] == "published"
+    assert score.apply({"status": "published"}, {"score": 39, "grade": "C"})["status"] == "archived"
