@@ -157,8 +157,17 @@ def render(request, name, status=200, **kw):
         "count": lambda n: count(n, ui), "today": now.strftime("%Y.%m.%d"), "year": now.year, **kw}, status_code=status)
 
 
+def org_ld(base, ui):
+    # 全站唯一的品牌实体：所有页面用同一个 @id 指向它，Google 才会合并成一个实体
+    email = os.getenv("CONTACT_EMAIL", "").strip()
+    return {"@type": "Organization", "@id": base + "/#org", "name": "chuhainews", "alternateName": "Chuhai News",
+            "url": base + "/", "description": T[ui]["siteDesc"], "sameAs": ["https://x.com/BujiasAmericano"],
+            **({"email": email} if email else {})}
+
+
 def website_ld(base, ui):
-    return {"@context": "https://schema.org", "@type": "WebSite", "name": "chuhainews", "url": base + "/",
+    return {"@context": "https://schema.org", "@type": "WebSite", "@id": base + "/#website", "name": "chuhainews",
+            "url": base + "/", "publisher": org_ld(base, ui),
             "description": T[ui]["siteDesc"], "inLanguage": ["zh-CN", "en"],
             "potentialAction": {"@type": "SearchAction", "target": base + "/search?q={q}", "query-input": "required name=q"}}
 
@@ -369,9 +378,8 @@ def monthly(request: Request, period: str):
 def about(request: Request):
     ui, base = ui_of(request), site_url(request)
     email = os.getenv("CONTACT_EMAIL", "").strip()
-    org = {"@type": "Organization", "name": "chuhainews", "url": base + "/", **({"email": email} if email else {})}
     ld = {"@context": "https://schema.org", "@type": "AboutPage", "url": base + "/about", "inLanguage": ["zh-CN", "en"],
-          "mainEntity": org}
+          "isPartOf": {"@id": base + "/#website"}, "mainEntity": org_ld(base, ui)}
     return render(request, "index.html", view="about", email=email, items=[], editor=editor_profile(),
                   title=T[ui]["about"] + " — chuhainews", canonical=base + "/about",
                   description="chuhainews 由 chuhainews 编辑部运营：选文标准、AI 翻译说明、版权与删除联系方式。" if ui == "zh" else
@@ -413,22 +421,20 @@ def excel_ratio_converter(request: Request):
 
 @app.get(GUIDE_X_PATH, response_class=HTMLResponse)
 def guide_read_x(request: Request):
-    t, base = T[ui_of(request)], site_url(request)
-    url = base + GUIDE_X_PATH
-    org = {"@type": "Organization", "name": "chuhainews", "url": base + "/"}
+    ui, base = ui_of(request), site_url(request)
+    t, url, org = T[ui], base + GUIDE_X_PATH, org_ld(base, ui)
     ld = {"@context": "https://schema.org", "@type": "Article", "headline": t["guideX"], "description": t["guideXDesc"],
-          "url": url, "inLanguage": ["zh-CN", "en"], "dateModified": "2026-11-29", "author": org, "publisher": org}
+          "url": url, "inLanguage": ["zh-CN", "en"], "dateModified": "2026-11-29", "isPartOf": {"@id": base + "/#website"}, "author": org, "publisher": org}
     return render(request, "index.html", view="guide-x", n=db.count_articles(), title=f"{t['guideX']} | chuhainews",
                   description=t["guideXDesc"], ld=[ld, crumbs_ld([("chuhainews", base + "/"), (t["guideX"], url)])])
 
 
 @app.get(GUIDE_ADS_PATH, response_class=HTMLResponse)
 def guide_google_ads(request: Request):
-    t, base = T[ui_of(request)], site_url(request)
-    url = base + GUIDE_ADS_PATH
-    org = {"@type": "Organization", "name": "chuhainews", "url": base + "/"}
+    ui, base = ui_of(request), site_url(request)
+    t, url, org = T[ui], base + GUIDE_ADS_PATH, org_ld(base, ui)
     ld = {"@context": "https://schema.org", "@type": "Article", "headline": t["guideAds"], "description": t["guideAdsDesc"],
-          "url": url, "inLanguage": ["zh-CN", "en"], "dateModified": "2026-11-30", "author": org, "publisher": org}
+          "url": url, "inLanguage": ["zh-CN", "en"], "dateModified": "2026-11-30", "isPartOf": {"@id": base + "/#website"}, "author": org, "publisher": org}
     return render(request, "index.html", view="guide-ads", title=f"{t['guideAds']} | chuhainews",
                   description=t["guideAdsDesc"], ld=[ld, crumbs_ld([("chuhainews", base + "/"), (t["guideAds"], url)])])
 
@@ -461,7 +467,7 @@ def read(request: Request, slug: str):
           "datePublished": a["published_at"], "dateModified": a["updated_at"], "wordCount": len(" ".join(p[0] for p in a["paras"])),
           "timeRequired": f"PT{a['mins']}M", "articleSection": a["cat_name"],
           "author": {"@type": "Person", "name": a["author_name"], "url": f"https://x.com/{a['author']}"},
-          "publisher": {"@type": "Organization", "name": "chuhainews", "url": base + "/"},
+          "publisher": org_ld(base, ui), "isPartOf": {"@id": base + "/#website"},
           "isBasedOn": a["source_url"] or None, "image": image,
           "interactionStatistic": [
               {"@type": "InteractionCounter", "interactionType": "https://schema.org/ReadAction", "userInteractionCount": a["views"]},
