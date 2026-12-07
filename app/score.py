@@ -1,6 +1,6 @@
 """文章评分：DeepSeek 按四项打分并给出扣分与推荐原因，服务器核算总分。
 
-四项满分合计 70（不评个人匹配度），折算成百分制。低于 70 不上首页，低于 60 下架（archived）。
+四项满分合计 70（不评个人匹配度），折算成百分制。低于 70 不上首页，低于 40 下架（archived）。
 补打存量文章：python -m app.score（只打未评分的），python -m app.score --all（全部重打）。
 """
 import json
@@ -12,7 +12,7 @@ from . import db, indexnow
 
 DIMS = {"density": 20, "scarcity": 20, "practical": 15, "logic": 15}
 PENALTIES = {"ai": 20, "emotion": 10, "ad": 15}
-HOME_MIN, KEEP_MIN = 70, 60
+HOME_MIN, KEEP_MIN = 70, 40
 MAX_CHARS = 30000
 
 SYSTEM = (
