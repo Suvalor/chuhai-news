@@ -553,6 +553,6 @@ def test_one_brand_entity_across_pages(c):
         lds[path] = [json.loads(x) for x in re.findall(r'<script type="application/ld\+json">(.*?)</script>',
                                                         c.get(path).text, re.S)]
     orgs = [o for ld in lds.values() for o in re.findall(r'\{[^{}]*"Organization"[^{}]*\}', json.dumps(ld))]
-    assert orgs and all(f'"@id": "{org_id}"' in o and "x.com/BujiasAmericano" in o for o in orgs)
+    assert orgs and all(f'"@id": "{org_id}"' in o and "x.com/BujiasAmericano" in o and "出海新闻" in json.loads(o)["alternateName"] for o in orgs)
     assert lds["/"][0]["@id"] == site_id and lds["/"][0]["publisher"]["@id"] == org_id
     assert lds["/a/notes-on-taste"][0]["isPartOf"] == {"@id": site_id}
