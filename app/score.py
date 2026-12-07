@@ -59,11 +59,13 @@ def rate(d):
     if not os.getenv("DEEPSEEK_API_KEY"):
         return None
     from .importer import deepseek  # importer 依赖 ingest，放到这里避免循环导入
-    try:
-        return tally(deepseek(SYSTEM, {"article": article_text(d)}, timeout=60))
-    except Exception as e:  # 评分失败不能挡住发布
-        db.log_webhook(False, 502, f"评分失败（{d['external_id']}）：{e}")
-        return None
+    for attempt in range(2):  # 线上约一成回复 JSON 不合法，重试一次
+        try:
+            return tally(deepseek(SYSTEM, {"article": article_text(d)}, timeout=60))
+        except Exception as e:  # 评分失败不能挡住发布
+            err = e
+    db.log_webhook(False, 502, f"评分失败（{d['external_id']}）：{err}")
+    return None
 
 
 def apply(d, s):

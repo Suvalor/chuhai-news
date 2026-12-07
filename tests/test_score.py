@@ -1,4 +1,5 @@
 """文章评分：推送时 DeepSeek 打分，服务器核算总分；<70 不上首页，<60 下架；评分失败照常发布。"""
+import json
 from contextlib import closing
 
 from fastapi.testclient import TestClient
@@ -98,3 +99,20 @@ def test_admin_backfill_button(tmp_path, monkeypatch):
         assert client.post("/admin/score").status_code == 200  # 跟随跳转到 WebHook 日志页
         assert "补打完成 1/1 篇，下架 1 篇" in client.get("/admin/webhooks").text
     assert db.get_article("bad-post", include_unpublished=True)["status"] == "archived"
+
+
+def test_deepseek_reply_with_trailing_text_and_retry(monkeypatch):
+    reply = json.dumps(raw_score(18, 18, 13, 13)) + '\n{"extra": 1}'
+    monkeypatch.setattr(importer, "http_json", lambda *a, **k: {"choices": [{"message": {"content": reply}}]})
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "test")
+    assert importer.deepseek("s", {})["density"]["score"] == 18
+    calls = []
+
+    def flaky(system, payload, timeout=600):
+        calls.append(1)
+        if len(calls) == 1:
+            raise ValueError("Invalid \\\\escape")
+        return raw_score(18, 18, 13, 13)
+    monkeypatch.setattr(importer, "deepseek", flaky)
+    art = {"external_id": "x:r", "title": "T", "paras": [["Body.", ""]]}
+    assert score.rate(art)["score"] == 89 and len(calls) == 2

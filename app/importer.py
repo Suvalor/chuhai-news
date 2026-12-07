@@ -78,7 +78,8 @@ def deepseek(system, payload, timeout=600):
         "messages": [{"role": "system", "content": system},
                      {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]},
         {"Authorization": "Bearer " + os.environ["DEEPSEEK_API_KEY"]}, timeout=timeout)
-    return json.loads(r["choices"][0]["message"]["content"])
+    # 模型偶尔在 JSON 后面多吐内容（线上见过 "Extra data"），只取第一个对象
+    return json.JSONDecoder().raw_decode(r["choices"][0]["message"]["content"].strip())[0]
 
 
 def chunks(items, max_items=60, max_chars=8000):
