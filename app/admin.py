@@ -8,8 +8,9 @@ from datetime import datetime
 
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
+from starlette.background import BackgroundTask
 
-from . import db, geo, indexnow, limits
+from . import db, geo, indexnow, limits, score
 from fastapi import HTTPException
 from datetime import date
 from .ingest import block_text, join_blocks
@@ -104,6 +105,18 @@ def set_status(request: Request, id: int, status: str = Form(...)):
         if "published" in (a["status"], status):
             ping(request, f"/a/{a['slug']}")
     return RedirectResponse(request.headers.get("referer") or "/admin", 303)
+
+
+@router.post("/score")
+def rescore(request: Request, everything: bool = Form(False)):
+    """后台补打分：没有服务器 shell 时用。结果写进 WebHook 日志。"""
+    if (r := guard(request)):
+        return r
+    if not os.getenv("DEEPSEEK_API_KEY"):
+        db.log_webhook(False, 503, "评分：DEEPSEEK_API_KEY 未配置，补打分没有运行")
+        return RedirectResponse("/admin/webhooks", 303)
+    db.log_webhook(True, 202, f"评分：开始补打{'全部' if everything else '未评分'}文章，后台运行")
+    return RedirectResponse("/admin/webhooks", 303, background=BackgroundTask(score.backfill, everything, site_url(request)))
 
 
 @router.post("/a/{id}/delete")

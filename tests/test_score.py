@@ -77,3 +77,24 @@ def test_backfill_scores_existing_and_archives_low(tmp_path, monkeypatch):
     score.backfill(base="https://chuhai.test")
     got = {a["title"]: (a["score"], a["status"]) for a in db.list_articles(status=None)}
     assert got == {"Great Post": (89, "published"), "Okay Post": (67, "published"), "Bad Post": (26, "archived")}
+
+
+def test_admin_backfill_button(tmp_path, monkeypatch):
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "admin.db")
+    monkeypatch.setattr(indexnow, "notify", lambda urls: None)
+    monkeypatch.setenv("ADMIN_PASSWORD", "pw-score")
+    db.init()
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    ingest.publish([{"external_id": "x:a0", "lang": "en", "category": "ai", "title": "Bad Post",
+                     "author": {"handle": "scorer"}, "paragraphs": ["Body."]}], "https://chuhai.test")
+    with closing(TestClient(app)) as client:
+        assert client.post("/admin/score", follow_redirects=False).headers["location"] == "/admin/login"
+        client.post("/admin/login", data={"password": "pw-score"})
+        client.post("/admin/score")  # 没配密钥：不运行，只记日志
+        assert db.get_article("bad-post")["status"] == "published"
+        monkeypatch.setenv("DEEPSEEK_API_KEY", "test")
+        monkeypatch.setattr(importer, "deepseek", lambda system, payload, timeout=600:
+                            SCORES[payload["article"].split("\n")[0]])
+        assert client.post("/admin/score").status_code == 200  # 跟随跳转到 WebHook 日志页
+        assert "补打完成 1/1 篇，下架 1 篇" in client.get("/admin/webhooks").text
+    assert db.get_article("bad-post", include_unpublished=True)["status"] == "archived"

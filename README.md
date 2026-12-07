@@ -113,7 +113,7 @@ docker compose up -d --build
 - **低于 70 不上首页**（首页列表和近 3 天热门），类目、作者、排行等页面照常显示。**低于 60 直接下架**（`archived`），并通知 IndexNow。
 - 回执的每篇结果多了 `status`（评分后的状态）和 `score`（`{score, grade, reason, takeaway}`；没评分时为 `null`）。阅读页正文前显示「编辑部评分」、推荐原因和一句话结论，后台列表有评分列。
 - 评分失败（超时 60 秒、接口报错、没配密钥）时文章照常入库，不带分数，原因记在 WebHook 日志。没有分数的文章不受这两条线限制。
-- 补打存量文章：`python -m app.score`（只打没分数的，草稿不打），`python -m app.score --all`（全部重打）。Docker 部署在容器里运行：`docker compose exec web python -m app.score`。
+- 补打存量文章：`python -m app.score`（只打没分数的，草稿不打），`python -m app.score --all`（全部重打）。Docker 部署在容器里运行：`docker compose exec web python -m app.score`。没有服务器 shell 时，在后台文章页点「给未评分文章打分」，后台运行，结果写进 WebHook 日志。
 
 ### 只推链接，站点自动导入
 

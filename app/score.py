@@ -6,6 +6,7 @@
 import json
 import os
 import sys
+import threading
 
 from . import db, indexnow
 
@@ -74,7 +75,20 @@ def apply(d, s):
     return d
 
 
+_lock = threading.Lock()
+
+
 def backfill(everything=False, base=None):
+    if not _lock.acquire(blocking=False):  # 后台按钮连点时只跑一份
+        db.log_webhook(False, 409, "评分：已有补打分在运行，这次跳过")
+        return
+    try:
+        _backfill(everything, base)
+    finally:
+        _lock.release()
+
+
+def _backfill(everything, base):
     base = base or os.getenv("SITE_URL", "").rstrip("/")
     rows = [a for a in db.list_articles(status=None, limit=100000, with_body=True)
             if a["status"] != "draft" and (everything or a.get("score") is None)]
@@ -90,7 +104,9 @@ def backfill(everything=False, base=None):
             archived.append(f"{base}/a/{a['slug']}")
         print(f"{s['score']:>4} {s['grade']} {a['status']:<9} {a['slug']}", flush=True)
     indexnow.notify(archived)
-    print(f"评分 {done}/{len(rows)} 篇，下架 {len(archived)} 篇")
+    msg = f"评分：补打完成 {done}/{len(rows)} 篇，下架 {len(archived)} 篇" + "".join(f"\n{u}" for u in archived)
+    db.log_webhook(done == len(rows), 200, msg)
+    print(msg)
 
 
 if __name__ == "__main__":
