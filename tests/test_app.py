@@ -543,3 +543,16 @@ def db_slug(external_id):
     with db.connect() as con:
         r = con.execute("SELECT slug FROM articles WHERE external_id=?", (external_id,)).fetchone()
     return r[0] if r else None
+
+
+def test_one_brand_entity_across_pages(c):
+    signed(c, ART)
+    org_id, site_id = "https://chuhai.test/#org", "https://chuhai.test/#website"
+    lds = {}
+    for path in ("/", "/about", "/a/notes-on-taste", "/guide/read-x-in-chinese"):
+        lds[path] = [json.loads(x) for x in re.findall(r'<script type="application/ld\+json">(.*?)</script>',
+                                                        c.get(path).text, re.S)]
+    orgs = [o for ld in lds.values() for o in re.findall(r'\{[^{}]*"Organization"[^{}]*\}', json.dumps(ld))]
+    assert orgs and all(f'"@id": "{org_id}"' in o and "x.com/BujiasAmericano" in o for o in orgs)
+    assert lds["/"][0]["@id"] == site_id and lds["/"][0]["publisher"]["@id"] == org_id
+    assert lds["/a/notes-on-taste"][0]["isPartOf"] == {"@id": site_id}
