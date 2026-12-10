@@ -32,8 +32,8 @@ GUIDE_ADS_PATH = "/guide/google-ads-account"
 CJK = re.compile(r"[一-鿿]")
 # AI 搜索与用户实时读取：放行，回答里会引用并链接本站。模型训练爬虫：禁止（只对守规矩的爬虫有效，硬拦截在 Cloudflare）
 AI_SEARCH_BOTS = ["OAI-SearchBot", "ChatGPT-User", "Claude-SearchBot", "Claude-User", "PerplexityBot", "Perplexity-User",
-                  "DuckAssistBot", "MistralAI-User"]
-AI_TRAINING_BOTS = ["GPTBot", "ClaudeBot", "anthropic-ai", "CCBot", "Bytespider", "Google-Extended", "Applebot-Extended",
+                  "DuckAssistBot", "MistralAI-User", "Bytespider"]  # Bytespider 兼做豆包/头条搜索抓取，不放行就进不了豆包
+AI_TRAINING_BOTS = ["GPTBot", "ClaudeBot", "anthropic-ai", "CCBot", "Google-Extended", "Applebot-Extended",
                     "meta-externalagent", "Amazonbot", "cohere-ai"]
 
 templates = Jinja2Templates(directory=HERE / "templates")

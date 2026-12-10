@@ -96,6 +96,9 @@ def test_seo_geo_endpoints(c):
     rp = urllib.robotparser.RobotFileParser()
     rp.parse(robots.splitlines())
     assert rp.can_fetch("OAI-SearchBot", "/a/x") and rp.can_fetch("Googlebot", "/a/x") and not rp.can_fetch("GPTBot", "/a/x")
+    # 豆包/头条搜索靠 Bytespider 抓取：放行，/ui/ 仍禁止；其他训练爬虫照旧禁止
+    assert rp.can_fetch("Bytespider", "/a/x") and not rp.can_fetch("Bytespider", "/ui/x")
+    assert not any(rp.can_fetch(b, "/a/x") for b in ("ClaudeBot", "CCBot", "Google-Extended"))
     assert "https://chuhai.test/sitemap.xml" in robots
     sm = ET.fromstring(c.get("/sitemap.xml").content)
     assert not rp.can_fetch("OAI-SearchBot", "/ui/zh") and not rp.can_fetch("Googlebot", "/ui/en")
