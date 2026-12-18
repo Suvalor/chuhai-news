@@ -44,3 +44,16 @@ def test_sitemap_author_pages_never_404(tmp_path, monkeypatch):
         for path in authors:
             assert client.get("/" + path).status_code == 200
         assert client.get("/u/ghost").status_code == 404
+
+
+def test_read_page_shows_keyboard_hint_not_dict_method(tmp_path, monkeypatch):
+    # 2026-12-11 线上文章页输出 "<built-in method keys of dict object ...>"：模板 t.keys 取到了 dict.keys
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "keys.db")
+    db.init()
+    db.upsert_article({"external_id": "k:1", "title": "T", "slug": "k-1", "lang": "en",
+                       "author": {"handle": "kw", "name": "kw"}, "cat": "ai", "summary": "s",
+                       "paras": [["body", "正文"]], "published_at": NOW, "status": "published"})
+    with closing(TestClient(app)) as client:
+        page = client.get("/a/k-1").text
+        assert "built-in method" not in page
+        assert "← → 切换" in page
