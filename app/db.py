@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS interactions (
 CREATE TABLE IF NOT EXISTS topics (
   key TEXT PRIMARY KEY, title TEXT NOT NULL, intro TEXT DEFAULT '',
   items TEXT NOT NULL DEFAULT '[]', status TEXT NOT NULL DEFAULT 'draft', sort INTEGER DEFAULT 0, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS slug_redirects (old TEXT PRIMARY KEY, article_id INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS webhook_nonces (sig TEXT PRIMARY KEY, ts INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS webhook_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, ok INTEGER NOT NULL,
@@ -336,7 +337,7 @@ def upsert_article(d):
                       d["author"].get("bio_zh", ""), d["author"].get("bio_en", ""))
         old = con.execute("SELECT id, slug FROM articles WHERE external_id=?", (d["external_id"],)).fetchone()
         base = slugify(d.get("slug")) or slugify(d["title"] if d["lang"] == "en" else d.get("title_t")) \
-            or "p-" + slugify(d["external_id"])[-24:] or "p"
+            or slugify(d.get("slug_hint")) or "p-" + slugify(d["external_id"])[-24:] or "p"
         slug = old["slug"] if old and not d.get("slug") else base
         n = 2
         while con.execute("SELECT 1 FROM articles WHERE slug=? AND external_id<>?", (slug, d["external_id"])).fetchone():
@@ -351,6 +352,8 @@ def upsert_article(d):
         # Only explicit editorial inputs may change these fields; webhook refreshes preserve them.
         vals.update({k: d[k] for k in ("editor_take", "license_status", "license_proof", "score", "score_detail") if k in d})
         if old:
+            if slug != old["slug"]:
+                _remember_slug(con, old["slug"], old["id"])
             con.execute(f"UPDATE articles SET {', '.join(k + '=?' for k in vals)} WHERE id=?", [*vals.values(), old["id"]])
             for f, n in counts.items():
                 con.execute(f"UPDATE articles SET {f}=MAX(0,{f}-src_{f}+?), src_{f}=? WHERE id=?", (n, n, old["id"]))
@@ -368,7 +371,22 @@ def update_article(id, fields):
         fields["paras"] = json.dumps(fields["paras"], ensure_ascii=False)
     fields["updated_at"] = now_iso()
     with connect() as con:
+        old = con.execute("SELECT slug FROM articles WHERE id=?", (id,)).fetchone()
+        if "slug" in fields and old and old["slug"] != fields["slug"]:
+            _remember_slug(con, old["slug"], id)
         con.execute(f"UPDATE articles SET {', '.join(k + '=?' for k in fields)} WHERE id=?", [*fields.values(), id])
+
+
+def _remember_slug(con, old, id):
+    """旧网址记到文章 id 上：连续改名时最早的网址也能一跳到当前 slug。"""
+    con.execute("INSERT OR REPLACE INTO slug_redirects(old, article_id) VALUES (?,?)", (old, id))
+
+
+def moved_article(slug):
+    """旧 slug 现在指向的文章（含未发布），没有记录返回 None。"""
+    with connect() as con:
+        row = con.execute("SELECT article_id FROM slug_redirects WHERE old=?", (slug,)).fetchone()
+    return get_article(id=row["article_id"], include_unpublished=True) if row else None
 
 
 def delete_article(id):

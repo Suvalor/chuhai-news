@@ -26,8 +26,9 @@ SYSTEM = (
     "emotion = 情绪煽动/贩卖焦虑（标题党、制造恐慌、刻意引战）10；ad = 软广/引流钩子（铺垫只为卖课、推付费群或带货）15。\n"
     "每项点评一句话，短、准、狠，直指原文的具体问题或亮点。"
     "reason 写推荐或不推荐的原因，1-2 句；takeaway 用一句话说完这篇文章真正有价值的核心，毫无价值就写「无实质内容」。全部用简体中文。\n"
+    "slug 是例外：用 3-8 个英文单词概括文章主题，做网址用。\n"
     '只输出 JSON：{"density": {"score": 0, "comment": ""}, "scarcity": {...}, "practical": {...}, "logic": {...}, '
-    '"penalties": [{"type": "ai|emotion|ad", "points": 10, "reason": ""}], "reason": "", "takeaway": ""}')
+    '"penalties": [{"type": "ai|emotion|ad", "points": 10, "reason": ""}], "reason": "", "takeaway": "", "slug": ""}')
 
 
 def grade(total):
@@ -46,7 +47,8 @@ def tally(raw):
     raw_total = sum(d["score"] for d in dims.values()) - sum(p["points"] for p in pens)
     total = round(raw_total * 100 / sum(DIMS.values()))  # 满分 70 折算成百分；扣分可以扣到负分
     return {"score": total, "grade": grade(total), "dims": dims, "penalties": pens,
-            "reason": str(raw.get("reason", ""))[:300], "takeaway": str(raw.get("takeaway", ""))[:300]}
+            "reason": str(raw.get("reason", ""))[:300], "takeaway": str(raw.get("takeaway", ""))[:300],
+            "slug": db.slugify(str(raw.get("slug") or ""))}
 
 
 def article_text(d):
@@ -72,6 +74,7 @@ def apply(d, s):
     """把评分写进入库数据；低于 KEEP_MIN 的已发布文章改成下架。"""
     if s:
         d["score"], d["score_detail"] = s["score"], json.dumps(s, ensure_ascii=False)
+        d["slug_hint"] = s.get("slug", "")  # 只在新建且标题生成不出英文 slug 时用
         if s["score"] < KEEP_MIN and d.get("status", "published") == "published":
             d["status"] = "archived"
     return d

@@ -444,7 +444,8 @@ def guide_google_ads(request: Request):
 def article_md(request: Request, slug: str):
     a = db.get_article(slug)
     if not a:
-        return PlainTextResponse("not found", 404)
+        r = missing_article(slug, ".md")
+        return r if isinstance(r, RedirectResponse) else PlainTextResponse("gone" if r else "not found", r or 404)
     return PlainTextResponse(to_markdown(a, site_url(request)), media_type="text/markdown; charset=utf-8",
                              headers={"Link": f'<{site_url(request)}/a/{a["slug"]}>; rel="canonical"',
                                       "X-Robots-Tag": "noindex"})
@@ -455,7 +456,8 @@ def read(request: Request, slug: str):
     ui, base = ui_of(request), site_url(request)
     a = db.get_article(slug)
     if not a:
-        return not_found(request)
+        r = missing_article(slug)
+        return r if isinstance(r, RedirectResponse) else not_found(request, r or 404)
     deco([a], ui)
     c = article_ctx(a, ui, base)
     desc = a["summary"] or excerpt(a)
@@ -530,10 +532,18 @@ def set_ui(lang: str, next: str = "/"):
     return r
 
 
-def not_found(request):
+def not_found(request, status=404):
     ui = ui_of(request)
-    return render(request, "index.html", status=404, view="404", items=[], title="404 — chuhainews",
+    return render(request, "index.html", status=status, view="404", items=[], title=f"{status} — chuhainews",
                   description=T[ui]["siteDesc"], robots="noindex")
+
+
+def missing_article(slug, suffix=""):
+    """找不到已发布文章时：改过名 → 301 到新网址；已下架 → 410（Google 会更快移除）；其余交给调用方回 404。"""
+    a = db.get_article(slug, include_unpublished=True) or db.moved_article(slug)
+    if a and a["status"] == "published":
+        return RedirectResponse(f"/a/{a['slug']}{suffix}", 301)
+    return 410 if a and a["status"] == "archived" else None
 
 
 @app.exception_handler(404)

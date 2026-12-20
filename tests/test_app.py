@@ -186,7 +186,7 @@ def test_admin_requires_login_and_edits(c):
     assert c.post("/admin/a/save", data=form).status_code == 200
     assert "Notes on Taste, Revised" in c.get("/a/notes-on-taste").text
     c.post(f"/admin/a/{aid}/status", data={"status": "archived"})
-    assert c.get("/a/notes-on-taste").status_code == 404
+    assert c.get("/a/notes-on-taste").status_code == 410  # 下架回 410
     c.post(f"/admin/a/{aid}/status", data={"status": "published"})
     c.post("/admin/logout")
     assert c.get("/admin", follow_redirects=False).status_code == 303
