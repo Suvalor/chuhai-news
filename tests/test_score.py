@@ -46,7 +46,7 @@ def test_publish_scores_and_applies_thresholds(tmp_path, monkeypatch):
         assert "Great Post" in home and "Okay Post" not in home and "Bad Post" not in home
         page = client.get(f"/a/{okay['slug']}").text
         assert "67 / 100 · B" in page and "理由" in page and "结论" in page
-        assert client.get(f"/a/{bad['slug']}").status_code == 404
+        assert client.get(f"/a/{bad['slug']}").status_code == 410  # 下架回 410，Google 更快移除
 
 
 def test_scoring_failure_still_publishes(tmp_path, monkeypatch):
