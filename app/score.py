@@ -1,6 +1,7 @@
 """文章评分：DeepSeek 按四项打分并给出扣分与推荐原因，服务器核算总分。
 
-四项满分合计 70（不评个人匹配度），折算成百分制。低于 70 不上首页，低于 40 下架（archived）。
+四项满分合计 70（不评个人匹配度），折算成百分制。低于 70 不上首页，低于 40 下架（archived），
+已写编辑深度拆解的文章除外。
 补打存量文章：python -m app.score（只打未评分的），python -m app.score --all（全部重打）。
 """
 import json
@@ -75,9 +76,20 @@ def apply(d, s):
     if s:
         d["score"], d["score_detail"] = s["score"], json.dumps(s, ensure_ascii=False)
         d["slug_hint"] = s.get("slug", "")  # 只在新建且标题生成不出英文 slug 时用
-        if s["score"] < KEEP_MIN and d.get("status", "published") == "published":
+        if s["score"] < KEEP_MIN and d.get("status", "published") == "published" and not _edited(d):
             d["status"] = "archived"
     return d
+
+
+def _edited(d):
+    """编辑部写过深度拆解的文章不因低分自动下架；webhook 重推不带 editor_take，所以也查库里的。"""
+    if (d.get("editor_take") or "").strip():
+        return True
+    if not d.get("external_id"):
+        return False
+    with db.connect() as con:
+        row = con.execute("SELECT editor_take FROM articles WHERE external_id=?", (d["external_id"],)).fetchone()
+    return bool(row and row["editor_take"].strip())
 
 
 _lock = threading.Lock()
