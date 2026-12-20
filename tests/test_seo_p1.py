@@ -81,3 +81,23 @@ def test_score_slug_names_untranslatable_new_article_only(tmp_path, monkeypatch)
     en = {**zh, "external_id": "x:en1", "lang": "en", "title": "Readable English Title"}
     [r] = ingest.publish([en], "https://chuhai.test")
     assert r["slug"] == "readable-english-title"  # 标题能生成 slug 时不用模型给的
+
+
+def test_low_score_never_archives_article_with_editor_take(tmp_path, monkeypatch):
+    """人工写过编辑深度拆解的文章（可收录、有搜索价值）：重推或全量重打分都不因低分下架。"""
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "keep.db")
+    monkeypatch.setattr(indexnow, "notify", lambda urls: None)
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "test")
+    low = {"density": {"score": 5}, "scarcity": {"score": 5}, "practical": {"score": 5}, "logic": {"score": 5},
+           "penalties": [], "reason": "r", "takeaway": "t"}  # 20/70 → 29 分
+    monkeypatch.setattr(importer, "deepseek", lambda system, payload, timeout=600: low)
+    db.init()
+    edited, _ = db.upsert_article(art("x:k1", "Edited Post", editor_take="编辑部拆解。" * 120))
+    plain, _ = db.upsert_article(art("x:k2", "Plain Post"))
+    push = {"external_id": "x:k1", "lang": "en", "category": "ai", "title": "Edited Post",
+            "author": {"handle": "p1"}, "paragraphs": ["Body."]}
+    [r] = ingest.publish([push], "https://chuhai.test")  # webhook 重推不带 editor_take
+    assert r["score"]["score"] == 29 and r["status"] == "published"
+    score.backfill(everything=True, base="https://chuhai.test")
+    assert db.get_article(edited)["status"] == "published" and db.get_article(edited)["score"] == 29
+    assert db.get_article(plain, include_unpublished=True)["status"] == "archived"  # 没有拆解的照常下架
