@@ -375,3 +375,43 @@
 .excel-tool #copyButton { margin-top: 16px; }
 
 @media (max-width: 759px) { .excel-tool h1 { font-size: var(--fs-xl); } }
+
+.excel-tool .number-convention {
+  max-width: 100%;
+  width: 100%;
+  font: inherit;
+  padding: 9px 12px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--track);
+  border-radius: var(--r-sm);
+}
+.excel-tool .number-convention:focus-visible {
+  outline: 3px solid var(--track);
+  border-color: var(--ink);
+}
+.excel-tool .validation-status,
+.excel-tool .reconciliation-status {
+  padding: 12px;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+  font-size: var(--fs-sm);
+}
+.excel-tool .validation-status {
+  border-left: 4px solid var(--red);
+  background: var(--paper);
+}
+.excel-tool .reconciliation-status {
+  margin: 0 0 16px;
+  background: var(--paper);
+}
+.excel-tool .validation-status:empty,
+.excel-tool .reconciliation-status:empty {
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
