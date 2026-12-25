@@ -9,13 +9,13 @@ import re
 import threading
 import urllib.request
 from datetime import datetime, timezone
+from functools import lru_cache
 
-from . import db
-from .ingest import BatchError, normalize, publish
+from . import db, x_links
+from .ingest import BatchError, normalize, publish, source_counts
 
 MIN_CHARS = 1500  # 原文少于这个字符数不算长文，跳过
 
-STATUS_RE = re.compile(r"(?:x|twitter)\.com/(\w{1,15})/status/(\d+)")
 UA = {"User-Agent": "chuhainews-import/1.0"}
 SYSTEM_TRANSLATE = (
     "你是 chuhainews 的译者。把 items 数组里的每一项译成目标语言（to: zh = 简体中文，en = English）。"
@@ -42,7 +42,7 @@ def article_paras(art):
     content = art["content"]
     em = content.get("entityMap") or {}
     em = {str(e["key"]): e["value"] for e in em} if isinstance(em, list) else em
-    imgs = {m.get("media_id"): (m.get("media_info") or {}).get("original_img_url") for m in art.get("media_entities") or []}
+    imgs = {str(m.get("media_id")): (m.get("media_info") or {}).get("original_img_url") for m in art.get("media_entities") or []}
     out, n = [], 0
     for b in content["blocks"]:
         kind, text = b.get("type"), (b.get("text") or "").strip()
@@ -50,9 +50,18 @@ def article_paras(art):
         if kind == "atomic":
             for r in b.get("entityRanges") or []:
                 v = em.get(str(r.get("key"))) or {}
-                for it in (v.get("data") or {}).get("mediaItems") or [] if v.get("type") == "MEDIA" else []:
-                    if (src := imgs.get(it.get("mediaId"))) and src.startswith("https://"):
-                        out.append(("img", "", src))
+                if not v:
+                    raise ValueError("Article 缺少嵌入内容")
+                if v.get("type") != "MEDIA":
+                    continue
+                items = (v.get("data") or {}).get("mediaItems") or []
+                if not items:
+                    raise ValueError("Article 图片列表为空")
+                for it in items:
+                    src = imgs.get(str(it.get("mediaId")))
+                    if not src or not src.startswith("https://"):
+                        raise ValueError("Article 图片缺失或不是 HTTPS 链接")
+                    out.append(("img", "", src))
         elif text:
             if kind.startswith("header"):
                 out.append(("h2", text, ""))
@@ -102,21 +111,45 @@ def translate(texts, to, call=deepseek):
         src = [texts[todo[j]] for j in part]
         for attempt in range(3):
             got = call(SYSTEM_TRANSLATE, {"to": to, "items": src}).get("items")
-            if isinstance(got, list) and len(got) == len(src) and all(isinstance(x, str) for x in got):
+            if isinstance(got, list) and len(got) == len(src) and all(isinstance(x, str) and x.strip() for x in got):
                 break
             if attempt == 2:
-                raise ValueError(f"译文条数对不上（送 {len(src)} 条，回 {len(got) if isinstance(got, list) else '非数组'}）")
+                raise ValueError(f"译文条数对不上或内容为空（送 {len(src)} 条，回 {len(got) if isinstance(got, list) else '非数组'}）")
         for j, s in zip(part, got):
             out[todo[j]] = s.strip()
     return out
 
 # ---------- 组装 ----------
 
-def fetch(handle, xid):
-    t = http_json(f"https://api.fxtwitter.com/{handle}/status/{xid}").get("tweet")
-    if not t:
-        raise ValueError("fxtwitter 没有返回帖子")
+def fetch(link):
+    """只对已解析的帖子 ID 请求详情，独立验证作者和文章，避免取到分享文案。"""
+    if not link.xid:
+        raise ValueError("Article 尚未定位原帖")
+    path = f"2/status/{link.xid}" if link.article_id else f"{link.handle}/status/{link.xid}"
+    try:
+        data = http_json(f"https://api.fxtwitter.com/{path}")
+    except OSError as e:
+        raise ValueError(f"无法读取 FxEmbed 帖子详情，{x_links.FALLBACK}") from e
+    t = data.get("status" if link.article_id else "tweet")
+    if data.get("code", 200) != 200 or not isinstance(t, dict) or not t or str(t.get("id", link.xid)) != link.xid:
+        raise ValueError(f"FxEmbed 未返回对应帖子，{x_links.FALLBACK}")
+    art = t.get("article")
+    if link.article_id:
+        author = (t.get("author") or {}).get("screen_name") or ""
+        if ("id" not in t or not isinstance(art, dict) or str(art.get("id")) != link.article_id
+                or author.lower() != link.handle.lower()):
+            raise ValueError(f"帖子、作者或 Article ID 不符，{x_links.FALLBACK}")
+    if art is not None:
+        blocks = (art.get("content") or {}).get("blocks")
+        if not (art.get("title") or "").strip() or not isinstance(blocks, list) or not blocks:
+            raise ValueError(f"Article 缺少标题或正文块，{x_links.FALLBACK}")
+    elif re.search(r"(?:x|twitter)\.com/i/article/[0-9]+", t.get("text") or "") and not t.get("is_note_tweet"):
+        raise ValueError(f"分享帖没有 Article 正文，{x_links.FALLBACK}")
     return t
+
+
+def metrics(t):
+    return source_counts({"views": t.get("views"), "likes": t.get("likes"), "saves": t.get("bookmarks")})
 
 
 def assemble(t, url):
@@ -134,7 +167,7 @@ def assemble(t, url):
         "published_at": datetime.fromtimestamp(t["created_timestamp"], timezone.utc).isoformat(),
         "cover": ((art or {}).get("cover_media") or {}).get("media_info", {}).get("original_img_url")
         or next((p[2] for p in paras if p[0] == "img"), ""),
-        "views": t.get("views"), "likes": t.get("likes"), "saves": t.get("bookmarks")}
+        **metrics(t)}
     return {k: v for k, v in payload.items() if v is not None}, paras, info
 
 
@@ -155,50 +188,47 @@ def fill_translation(payload, paras):
 # ---------- WebHook 链接导入（站内后台跑） ----------
 
 def parse_links(items):
-    """links 每项是 "链接 | 类目 | 备注" 字符串或 {url, category}。返回 [(handle, id, 类目)]，按 ID 去重。
-    认不出的链接整批拒收；类目不认识就留空，交给 DeepSeek 判。"""
+    """验证整批，再按输入类型和 ID 去重。跨类型去重在解析出帖子 ID 后进行。"""
     if not isinstance(items, list) or not 0 < len(items) <= 100:
         raise ValueError("links 必须是 1–100 条")
-    keys, out, seen = set(db.category_keys()), [], set()
-    for i, it in enumerate(items):
-        parts = [it.get("url"), it.get("category")] if isinstance(it, dict) else re.split(r"[|\t]", it) \
-            if isinstance(it, str) else []
-        m = STATUS_RE.search(parts[0]) if parts and isinstance(parts[0], str) else None
-        if not m:
-            raise ValueError(f"links[{i}] 不是 x.com/<用户>/status/<ID> 链接")
-        cat = next((p.strip() for p in parts[1:] if isinstance(p, str) and p.strip() in keys), "")
-        if m.group(2) not in seen:
-            seen.add(m.group(2))
-            out.append((m.group(1), m.group(2), cat))
-    return out
+    keys, links = set(db.category_keys()), {}
+    for i, item in enumerate(items):
+        try:
+            link = x_links.parse_item(item, keys)
+        except ValueError as e:
+            raise ValueError(f"links[{i}] {e}") from e
+        links.setdefault(link.key, link)
+    return list(links.values())
 
 
-def existing(xid):
-    """站上已有的同一原帖（按 source_url 里的帖子 ID 找，含草稿）。"""
+def existing(link, t):
+    """先找承载帖（含旧 external_id 和草稿），再查同作者的 Article。编辑稿也可能引用同一 URL。"""
+    aid = str((t.get("article") or {}).get("id") or "")
     with db.connect() as con:
-        r = con.execute("SELECT slug FROM articles WHERE source_url LIKE ? OR source_url LIKE ?",
-                        (f"%/status/{xid}", f"%/status/{xid}?%")).fetchone()
-    return db.get_article(slug=r[0], include_unpublished=True) if r else None
+        rows = con.execute(
+            "SELECT id, source_url, external_id, author FROM articles WHERE external_id IN (?, ?) "
+            "OR source_url LIKE ? OR (? != '' AND source_url LIKE ?)",
+            (f"x:{link.xid}", f"x:article:{aid}", f"%/status/{link.xid}%", aid, f"%/i/article/{aid}%")
+        ).fetchall()
+    match = x_links.match_existing(rows, link, t)
+    return db.get_article(id=match["id"], include_unpublished=True) if match else None
 
 
-def import_one(handle, xid, cat, base):
-    url = f"https://x.com/{handle}/status/{xid}"
-    t = fetch(handle, xid)
-    old = existing(xid)
-    if old and old["has_trans"]:  # 已有译文：只更新浏览/点赞/收藏，不再花 DeepSeek token
-        d = {k: v for k, v in old.items() if k not in ("views", "likes", "saves")}
-        d.update(slug="", author={"handle": old["author"], "name": ""},
-                 views=t.get("views"), likes=t.get("likes"), saves=t.get("bookmarks"))
-        db.upsert_article(d)
-        db.log_webhook(True, 200, f"Import：{url} 已有译文，只更新数据", [old["external_id"]])
+def import_one(link, t, base):
+    url, cat = link.url, link.category
+    old = existing(link, t)
+    if old and (old["has_trans"] or old["editor_take"] or old["status"] == "archived"):
+        db.refresh_counts(old["id"], metrics(t))
+        db.log_webhook(True, 200, f"Import：{url} 只更新数据", [old["external_id"]])
         return
     payload, paras, info = assemble(t, url)
     if info["chars"] < MIN_CHARS:
-        db.log_webhook(False, 422, f"Import：{url} 跳过：原文 {info['chars']} 字符，低于 {MIN_CHARS}")
-        return
-    payload.update(external_id=old["external_id"] if old else f"x:{xid}", category=cat or (old or {}).get("cat", ""),
+        raise ValueError(f"原文 {info['chars']} 字符，低于 {MIN_CHARS}")
+    if old:
+        payload["source_url"] = old["source_url"] or url
+    payload.update(external_id=old["external_id"] if old else f"x:{link.xid}", category=cat or (old or {}).get("cat", ""),
                    summary=(old or {}).get("summary", ""), status=(old or {}).get("status", "published"))
-    normalize({**payload, "category": payload["category"] or db.category_keys()[0]})  # 先校验、后翻译，坏帖不花 token
+    normalize({**payload, "category": payload["category"] or db.category_keys()[0]})
     fill_translation(payload, paras)
     publish([payload], base, via="Import")
 
@@ -207,13 +237,22 @@ _lock = threading.Lock()
 
 
 def run(links, base):
-    """后台逐篇导入并直接发布。一篇失败只记进 WebHook 日志，不影响其他篇；同一时间只跑一批。
-    shortcut: 队列在进程内存里，重启会丢掉没跑完的链接；要可靠时改成数据库队列，重推同一批即可补上。"""
+    """同一时间只跑一批。逐篇失败写日志；队列在进程内，重启后可重推。"""
     with _lock:
-        for handle, xid, cat in links:
+        # 同批同作者只读一次列表页，详情与指标不缓存。
+        profile_page = lru_cache(maxsize=16)(http_json)
+        seen = set()
+        for link in links:
             try:
-                import_one(handle, xid, cat, base)
+                link = x_links.resolve(link, profile_page)
+                if link.xid in seen:
+                    db.log_webhook(True, 200, f"Import：{link.url} 同批原帖重复，跳过", [f"x:{link.xid}"])
+                    continue
+                import_one(link, fetch(link), base)
+                seen.add(link.xid)
             except BatchError:
                 pass  # publish 已写日志
+            except ValueError as e:
+                db.log_webhook(False, 422, f"Import：{link.url} 跳过：{e}")
             except Exception as e:
-                db.log_webhook(False, 500, f"Import：https://x.com/{handle}/status/{xid} 失败：{e}")
+                db.log_webhook(False, 500, f"Import：{link.url} 失败：{e}")

@@ -72,7 +72,12 @@ def _count(v, field):
     return v
 
 
-def normalize(raw):
+def source_counts(raw):
+    return {"views": _count(raw.get("views"), "views"), "likes": _count(raw.get("likes"), "likes"),
+            "saves": _count(raw.get("saves"), "saves")}
+
+
+def normalize(raw, *, category_keys=None):
     if not isinstance(raw, dict):
         raise ValueError("每篇文章必须是 JSON 对象")
     src = _s(raw.get("source_url"), "source_url", max_len=2000)
@@ -98,7 +103,8 @@ def normalize(raw):
     cat = _s(raw.get("category"), "category", True, 40)
     if not re.fullmatch(r"[a-z0-9_-]{1,40}", cat):
         raise ValueError("category 只能用小写字母、数字、-、_")
-    if cat not in (keys := db.category_keys()):  # 写错的 key 不再自动建类目
+    keys = db.category_keys() if category_keys is None else category_keys
+    if cat not in keys:  # 写错的 key 不再自动建类目
         raise ValueError(f"未知类目 {cat}；可用：{'/'.join(keys)}。新类目请先在后台「类目」页创建")
 
     paras = []
@@ -146,8 +152,7 @@ def normalize(raw):
             "title_t": _s(raw.get("title_translated"), "title_translated", max_len=300), "lang": lang,
             "author": author, "cat": cat, "paras": paras, "summary": _s(raw.get("summary"), "summary", max_len=600),
             "slug": _s(raw.get("slug"), "slug", max_len=80), "cover": cover, "published_at": pub, "status": status, "mins": mins,
-            "views": _count(raw.get("views"), "views"), "likes": _count(raw.get("likes"), "likes"),
-            "saves": _count(raw.get("saves"), "saves")}
+            **source_counts(raw)}
 
 
 class BatchError(ValueError):

@@ -13,6 +13,21 @@ status: active
 | `dev.sh` | 本地预览，用演示库启动，见根目录 README「运行」 |
 | `seed_demo.py` | 生成演示数据（虚构文章，不得发布到线上） |
 | `import_x.py` | 从 X 链接导入文章：取原文和指标，翻译，生成 WebHook 载荷，确认后推送到线上 |
+| `markdown_to_webhook.py` | 将原文及可选译文转为 WebHook JSON 草稿，仅在本地校验和输出 |
+
+## Markdown 转整篇 JSON
+
+FxEmbed 无法定位原帖或只能读到预览时，使用已核实的完整原稿。脚本不读取 .env，不访问网络或站点数据库，也没有提交选项。
+
+```bash
+.venv/bin/python scripts/markdown_to_webhook.py original.md \
+  --source-url https://x.com/i/article/123 --author writer --category create --lang zh \
+  --translation translation.md --published-at 2026-11-25T23:37:23Z -o draft.json
+```
+
+- UTF-8 原稿首行写 `# 标题`，空行分段，`##` 至 `######` 转小标题，HTTPS 图片按 `![图注](https://...)` 独占一行。正文保留列表、链接和代码块。只放原文，不要把网页导航、导读或译文混入正文。至少 1500 字符。
+- `--translation` 可省略。提供时译稿也从一级标题开始，段数、段落类型和图片地址必须对齐。可另传 `--name`、`--summary`、`--cover`、`--published-at`。离线校验使用内置类目。输出为 `{"articles":[...]}`，省略 `-o` 时写到标准输出。
+- 固定生成 `draft`，不填未知指标。新稿的来源是 Article 时默认 `x:article:<文章ID>`，来源是帖子时用 `x:<帖子ID>`。已有记录需先在后台核对完整 `--external-id`，包括对应原帖及旧前缀。**整篇 WebHook 会覆盖旧内容和状态**，直接提交草稿可能导致已发布文章下架。先核对现有正文、译文、导读、封面、发布时间、状态及其他编辑字段。
 
 ---
 
@@ -49,8 +64,8 @@ status: active
    https://www.chuhainews.com/a/p-ry-x-2116534636188729593
    ```
 
-   - 链接写 `x.com/<用户>/status/<ID>` 或本站 `/a/<slug>`。`x.com/i/article/...` 这种链接识别不了，要换成该 Article 所在帖子的 status 链接。
-   - 类目写在同一行，用 `|` 或 Tab 分隔，只能是 `cog money ai tool global create`。站上已有的文章不写类目就沿用原来的。第三列之后的文字（入选理由等）会被忽略。
+   - 链接写 `x.com/<用户>/status/<ID>`、`x.com/i/article/<ID> | create | @作者` 或本站 `/a/<slug>`。Article 未提供作者时用 `X_ARTICLE_HANDLE`，默认是本站账号。
+   - 类目写在同一行，用 `|` 或 Tab 分隔，只能是 `cog money ai tool global create`。站上已有的文章不写类目就沿用原来的。单独的 @用户名 列表示作者，其他备注忽略。
    - `#` 开头的行和空行会被忽略；同一个原帖 ID 出现多次只算一次。
 
 2. 运行：
@@ -70,7 +85,7 @@ JSON 结构：`{"site", "articles": [就绪的 WebHook 载荷], "report": [每�
 |---|---|---|
 | `ready_new` | 新文章，已翻译，以草稿入库，导读是 DeepSeek 初稿 | 可以推送。告诉用户：推送后要在后台改导读并发布 |
 | `ready_update` | 站上已有，会就地更新为原文加译文，保留原网址、导读和发布状态 | 可以推送。告诉用户：这一步会替换线上正文 |
-| `need_external_id` | 站上已有，但没给 `--existing-prefix`，或前缀和线上网址对不上（看 `warn`） | **问用户要前缀**（后台 WebHook 日志或文章编辑页里的 external_id 中，原帖 ID 之前的部分），拿到后重跑。不要猜，猜错会在线上多出一篇重复文章 |
+| `need_external_id` | 站上已有，不能推断完整 ID | 帖子来源核对 `--existing-prefix` 后重跑。Article 来源需从后台核对完整 external_id，使用整篇 JSON 路径 |
 | `need_category` | 新文章没写类目 | 问用户，或按内容建议一个类目、经用户确认后写进链接行，再重跑 |
 | `skipped_short` | 原文字符数低于 `--min-chars` | 列给用户看。只有用户同意时，才用 `--min-chars 0` 重跑 |
 | `invalid` | 本地校验没过（如图片地址不是 https） | 把 `result` 原样报告给用户 |

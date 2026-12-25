@@ -2,7 +2,7 @@
 
 用法（在项目根目录）：
   .venv/bin/python scripts/import_x.py links.txt [--existing-prefix "xxx:x:"] [--min-chars 1500]
-      读链接（每行一个 x.com/<用户>/status/<ID> 或本站 /a/<slug>，同一行可带类目 key，用 | 或 Tab 分隔），
+      读链接（每行一个 x.com/<用户>/status/<ID>、x.com/i/article/<ID> 或本站 /a/<slug>，可带类目和 @作者），
       生成 data/import/<时间>.json（只含就绪的文章）并打印报告，不推送。
   .venv/bin/python scripts/import_x.py --push data/import/<时间>.json
       核对后推送到 SITE_URL/api/webhook。
@@ -20,12 +20,13 @@ import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from app import db  # noqa: E402
-from app.importer import (STATUS_RE, UA, assemble, fetch, fill_translation, http_json,  # noqa: E402,F401
+from app import db, x_links  # noqa: E402
+from app.importer import (UA, assemble, fetch, fill_translation, http_json,  # noqa: E402,F401
                           article_paras, note_paras, note_title, translate)  # 后四个给 tests/test_import_x.py 用
 from app.ingest import normalize  # noqa: E402
 
@@ -48,31 +49,21 @@ def http_text(url):
 # ---------- 读链接 ----------
 
 def read_links(path, site, cats):
-    """返回 [(handle, id, category or "")]，按 ID 去重。本站 /a/<slug> 链接先查出原帖地址。"""
-    out, seen = [], set()
+    """与 WebHook 共用解析器。本站 /a/<slug> 链接先查出原帖地址。"""
+    out = {}
     for line in Path(path).read_text().splitlines():
         if not line.strip() or line.lstrip().startswith("#"):
             continue
-        m = STATUS_RE.search(line)
-        if not m and (s := SLUG_RE.search(line)):
-            m = STATUS_RE.search(http_json(f"{site}/api/articles/{s.group(1)}").get("source_url") or "")
-        if not m:
-            print(f"跳过无法识别的行：{line.strip()[:80]}")
-            continue
-        cat = next((p.strip() for p in re.split(r"[|\t]", line) if p.strip() in cats), "")
-        if m.group(2) not in seen:
-            seen.add(m.group(2))
-            out.append((m.group(1), m.group(2), cat))
-    return out
-
-
-def existing_articles(site):
-    """站上已发布文章：原帖 ID → 简要信息。shortcut: 只看最新 100 篇，文章多了改成按 ID 查询的接口。"""
-    found = {}
-    for a in http_json(f"{site}/api/articles?limit=100")["articles"]:
-        if m := STATUS_RE.search(a.get("source_url") or ""):
-            found[m.group(2)] = a
-    return found
+        line = line.strip().strip("|")
+        if s := SLUG_RE.search(line.split("|")[0]):
+            article = http_json(f"{site}/api/articles/{s.group(1)}")
+            line = (article.get("source_url") or "") + line[s.end():]
+        try:
+            link = x_links.parse_item(line, cats)
+            out.setdefault(link.key, link)
+        except ValueError as e:
+            print(f"跳过无法识别的行：{line[:80]}（{e}）")
+    return list(out.values())
 
 
 def existing_summary(site, slug):
@@ -83,13 +74,10 @@ def existing_summary(site, slug):
 
 # ---------- 组装 ----------
 
-def build(handle, xid, cat, old, prefix, site, min_chars, use_llm):
+def build(link, t, old, prefix, site, min_chars, use_llm):
     """返回 (payload or None, 报告行)。"""
-    rep = {"id": xid, "url": f"https://x.com/{handle}/status/{xid}"}
-    try:
-        t = fetch(handle, xid)
-    except ValueError as e:
-        return None, {**rep, "status": "failed", "result": f"失败：{e}"}
+    xid, cat = link.xid, link.category
+    rep = {"id": xid, "url": link.url}
     payload, paras, info = assemble(t, rep["url"])
     rep.update(info)
     if info["chars"] < min_chars:
@@ -97,7 +85,11 @@ def build(handle, xid, cat, old, prefix, site, min_chars, use_llm):
     cat = cat or (old or {}).get("category") or ""
 
     if old:  # 沿用旧 external_id，否则会新建一篇重复文章
-        eid = prefix + xid if prefix else ""
+        payload["source_url"] = old["source_url"]
+        # Article 旧页无法从公开数据推断 external_id 的后缀，禁止拼错 ID 后重复创建。
+        eid = prefix + xid if prefix and "/status/" in old["source_url"] else ""
+        if "/status/" not in old["source_url"]:
+            rep["warn"] = "Article 旧页需人工核对完整 external_id，不能根据帖子 ID 推断"
         if eid and old["slug"].startswith("p-") and "p-" + db.slugify(eid)[-24:] != old["slug"]:
             rep["warn"] = f"前缀 {prefix!r} 与线上网址 {old['slug']} 对不上"
             eid = ""
@@ -113,7 +105,7 @@ def build(handle, xid, cat, old, prefix, site, min_chars, use_llm):
     except ValueError as e:
         return None, {**rep, "status": "invalid", "result": f"校验不过：{e}"}
     if not eid:
-        return None, {**rep, "status": "need_external_id", "result": "external_id 待确认：用 --existing-prefix 重跑"}
+        return None, {**rep, "status": "need_external_id", "result": "请核实旧文章的 external_id"}
     if not cat:
         return None, {**rep, "status": "need_category", "result": "缺类目：在链接行里写类目 key"}
 
@@ -137,13 +129,21 @@ def run(args):
     if not use_llm:
         print("未设 DEEPSEEK_API_KEY：只取原文和指标，译文留空\n")
     links = read_links(args.links, site, db.category_keys())
-    old = existing_articles(site)
-    arts, report = [], []
-    for handle, xid, cat in links:
+    old = http_json(f"{site}/api/articles?limit=100")["articles"]
+    arts, report, seen = [], [], set()
+    profile_page = lru_cache(maxsize=16)(http_json)
+    for link in links:
         try:
-            p, r = build(handle, xid, cat, old.get(xid), args.existing_prefix, site, args.min_chars, use_llm)
+            link = x_links.resolve(link, profile_page)
+            if link.xid in seen:
+                continue
+            tweet = fetch(link)
+            existing = x_links.match_existing(old, link, tweet)
+            p, r = build(link, tweet, existing, args.existing_prefix, site, args.min_chars, use_llm)
+            if p:
+                seen.add(link.xid)
         except Exception as e:  # 一篇失败不影响其他篇
-            p, r = None, {"id": xid, "url": f"https://x.com/{handle}/status/{xid}", "status": "failed",
+            p, r = None, {"id": link.xid or link.article_id, "url": link.url, "status": "failed",
                          "result": f"失败：{e}"}
         report.append(r)
         if p:

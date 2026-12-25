@@ -129,6 +129,22 @@ docker compose up -d --build
 - 服务器 `.env` 要有 `DEEPSEEK_API_KEY`（可选 `DEEPSEEK_MODEL`），否则返回 503。
 - 队列在进程内存里，容器重启会丢掉没跑完的链接；看日志缺哪篇，重推那几条即可。
 
+### X Article 原文链接
+
+公开文章可直接放在 `links` 里。其他作者请写明 `handle`，已知承载文章的原帖也可提供 `status_url`。下面是两种写法的示例，实际每篇只需一条。
+
+```json
+{"links": [
+  {"url": "https://x.com/i/article/123", "category": "create", "handle": "writer"},
+  {"url": "https://x.com/i/article/456", "status_url": "https://x.com/author/status/789"}
+]}
+```
+
+- 裸链接没有作者，默认查 `X_ARTICLE_HANDLE`（本站账号 `BujiasAmericano`）。只接受公开文章链接，compose/edit 编辑地址会使整批返回 400。
+- [FxEmbed 作者文章列表](https://docs.fxembed.com/api/twitter/operations/2profilehandlearticles/)按 `article.id` 精确匹配，最多查三页。有 `status_url` 时直接查对应的 [帖子详情](https://docs.fxembed.com/api/twitter/operations/2statusid/)。详情中的作者、帖子和 Article ID 必须一致，正文取 `article.content.blocks`。预览、转发文案和引用帖不能替代原文。
+- `queued` 只统计按输入类型与 ID 去重后的排队数。两种链接指向同一帖，后台只处理一次。新文章用 `x:<帖子ID>`，Article 输入保留公开文章网址。优先匹配已有帖子，再查同作者的 Article，保留旧 external_id 和 slug。同一来源匹配多篇时查日志，人工复核。
+- 浏览、点赞和收藏只读原帖详情的 `views`、`likes`、`bookmarks`。缺失不覆盖，零值有效。无法核实原帖或没有正文时，查后台日志并改用[离线 Markdown 转换](scripts/README.md#markdown-转整篇-json)。
+
 ### 从 X 链接导入（本地脚本）
 
 `scripts/import_x.py` 在本机跑，用来把一批 X 链接变成 WebHook 载荷。它先生成 JSON、人工核对后再推，适合要审稿的批次；全自动用上面的 `links`。给 LLM / Agent 的完整调用规范（报告状态码、什么时候可以推送）见 [scripts/README.md](scripts/README.md)。
@@ -138,8 +154,8 @@ docker compose up -d --build
 .venv/bin/python scripts/import_x.py --push data/import/<时间>.json  # 核对后推送
 ```
 
-- **链接文件**：一行一篇，写 `x.com/<用户>/status/<ID>` 或本站 `/a/<slug>`。同一行可以用 `|` 或 Tab 带上类目 key，Grok 给出的表格可以直接贴进来。
-- **取原文**：用 fxtwitter 公开接口（`api.fxtwitter.com`），免费、不用登录。X Article 的小标题、列表、配图和浏览／点赞／收藏数都能拿到。这个接口不是官方的，失效时要改用 X API。
+- **链接文件**：一行一篇，写 `x.com/<用户>/status/<ID>`、`x.com/i/article/<ID> | create | @作者` 或本站 `/a/<slug>`。可以用 Tab 代替竖线。
+- **取原文**：通过 fxtwitter 公开接口取原文、图片和来源指标。取文失败可在本地用完整 Markdown 生成整篇 JSON 草稿。
 - **翻译**：设了 `DEEPSEEK_API_KEY`（可选 `DEEPSEEK_MODEL`，默认 `deepseek-flash`）才会翻译，DeepSeek 只返回译文。新文章还会多一次调用，生成导读初稿。不设 key 时译文留空。
 - **长度门槛**：原文少于 `--min-chars`（默认 1500）字符的跳过。
 - **站上已有的文章**（按原帖 ID 匹配最新 100 篇）：保留原网址、导读和发布状态。external_id 必须和旧的一致，否则会新建一篇重复文章：用 `--existing-prefix` 给出前缀，脚本会拿线上网址核对；前缀没确认的文章不翻译，也不写进 JSON。新文章用 `x:<ID>`，以草稿入库。
