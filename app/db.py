@@ -330,6 +330,18 @@ def upsert_author(con, handle, name="", bio_zh="", bio_en=""):
                 (handle, name or handle, bio_zh, bio_en, name))
 
 
+def _replace_counts(con, article_id, counts):
+    for f in COUNTS:
+        if (n := counts.get(f)) is not None:
+            con.execute(f"UPDATE articles SET {f}=MAX(0,{f}-src_{f}+?), src_{f}=? WHERE id=?", (n, n, article_id))
+
+
+def refresh_counts(article_id, counts):
+    """只替换有值的来源指标，保留本站增量和编辑中的内容。"""
+    with connect() as con:
+        _replace_counts(con, article_id, counts)
+
+
 def upsert_article(d):
     """d 已校验。按 external_id 幂等：已存在则更新内容；计数只替换来源部分，本站增量保留。返回 (slug, created)。"""
     with connect() as con:
@@ -355,8 +367,7 @@ def upsert_article(d):
             if slug != old["slug"]:
                 _remember_slug(con, old["slug"], old["id"])
             con.execute(f"UPDATE articles SET {', '.join(k + '=?' for k in vals)} WHERE id=?", [*vals.values(), old["id"]])
-            for f, n in counts.items():
-                con.execute(f"UPDATE articles SET {f}=MAX(0,{f}-src_{f}+?), src_{f}=? WHERE id=?", (n, n, old["id"]))
+            _replace_counts(con, old["id"], counts)
         else:
             vals.update(created_at=ts, **counts, **{f"src_{f}": n for f, n in counts.items()})
             con.execute(f"INSERT INTO articles({','.join(vals)}) VALUES ({','.join('?' * len(vals))})", list(vals.values()))

@@ -778,7 +778,7 @@ async def webhook(request: Request):
         except ValueError as e:
             db.log_webhook(False, 400, f"Import：{e}")
             return JSONResponse({"error": str(e), "docs": "GET /api/webhook"}, 400)
-        db.log_webhook(True, 202, f"Import：收到 {len(links)} 条链接，后台处理中", [f"x:{x}" for _, x, _ in links])
+        db.log_webhook(True, 202, f"Import：收到 {len(links)} 条链接，后台处理中", [link.key for link in links])
         return JSONResponse({"ok": True, "queued": len(links)}, 202,
                             background=BackgroundTask(importer.run, links, site_url(request)))
     items = data["articles"] if isinstance(data, dict) and "articles" in data else data if isinstance(data, list) else [data]
