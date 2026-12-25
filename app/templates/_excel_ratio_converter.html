@@ -17,6 +17,13 @@
         <textarea class="paste-area" id="sourceInput" spellcheck="false"
           placeholder="{{ '例如，第一列填张三/李四，第二列填100' if ui == 'zh' else 'For example, put Alice/Bob in the first column and 100 in the second' }}"></textarea>
         <p class="hint">{{ '从 Excel 复制单元格区域，按制表符识别列、按换行识别行。' if ui == 'zh' else 'Copy a range of Excel cells. Tabs separate columns and line breaks separate rows.' }}</p>
+        <label class="section-label" for="numberConvention">{{ '数字格式' if ui == 'zh' else 'Number format' }}</label>
+        <select class="number-convention" id="numberConvention" aria-describedby="numberFormatHint">
+          <option value="auto">{{ '自动（仅无歧义数字）' if ui == 'zh' else 'Auto (unambiguous numbers only)' }}</option>
+          <option value="dot">{{ '小数点：1,234.56' if ui == 'zh' else 'Decimal point: 1,234.56' }}</option>
+          <option value="comma">{{ '小数逗号：1.234,56' if ui == 'zh' else 'Decimal comma: 1.234,56' }}</option>
+        </select>
+        <p class="hint" id="numberFormatHint">{{ '请按 Excel 中的数字格式选择，与网页语言无关。例如 1,234 有两种含义，自动模式会提示选择格式。自动模式和小数点模式以点输出；小数逗号模式以逗号输出，均不含千位分隔符。最多支持 30 位整数、20 位小数；文字备注保留。复制结果为精确文本；超出 Excel 约 15 位有效数字的数值，粘贴时请按文本导入或核验。' if ui == 'zh' else 'Choose the number format used in Excel, independently of the page language. Auto mode asks you to choose a format for ambiguous values such as 1,234. Auto and decimal-point modes output a dot; decimal-comma mode outputs a comma, both without grouping separators. Up to 30 integer and 20 decimal places are supported; text notes are retained. The exported text is exact; for numbers beyond Excel’s roughly 15 significant digits, import as text or verify after pasting.' }}</p>
       </div>
     </section>
 
@@ -35,8 +42,9 @@
         </div>
         <div class="formula-stack">
           <div id="formulaList" class="empty-state">{{ '粘贴数据后，此处生成逐行分配公式。' if ui == 'zh' else 'Paste data to see the allocation for each row.' }}</div>
-          <p class="hint">{{ '第一列用 / 分隔姓名。默认平均分配，修改一项后其余项平分剩下的比例。' if ui == 'zh' else 'Separate names with / in the first column. Shares start equal. When one changes, the others split the remainder.' }}</p>
+          <p class="hint">{{ '第一列用 / 分隔姓名。默认平均分配，修改一项后其余项平分剩下的比例。比例显示可能四舍五入，计算时保留精确比例。' if ui == 'zh' else 'Separate names with / in the first column. Shares start equal. When one changes, the others split the remainder. Displayed shares may be rounded; allocation uses exact shares.' }}</p>
           <button class="primary-button" id="convertButton" type="button">{{ '生成汇总结果' if ui == 'zh' else 'Calculate totals' }}</button>
+          <div id="validationStatus" class="validation-status" role="alert"></div>
           <button class="secondary-button" id="resetButton" type="button">{{ '清空重置' if ui == 'zh' else 'Reset' }}</button>
         </div>
       </section>
@@ -53,6 +61,7 @@
           <div class="summary-item"><strong class="summary-value" id="columnCount">0</strong><span class="summary-name">{{ '数据列' if ui == 'zh' else 'Columns' }}</span></div>
           <div class="summary-item"><strong class="summary-value" id="numberCount">0</strong><span class="summary-name">{{ '已转换数字' if ui == 'zh' else 'Numeric results' }}</span></div>
         </div>
+        <p id="reconciliationStatus" class="reconciliation-status" role="status"></p>
         <div id="outputPreview" class="empty-state">{{ '完成转换后，此处显示输出结果。' if ui == 'zh' else 'The converted results will appear here.' }}</div>
         <button class="primary-button" id="copyButton" type="button" disabled>{{ '复制结果到 Excel' if ui == 'zh' else 'Copy results to Excel' }}</button>
         <p id="copyStatus" class="hint" role="status"></p>
@@ -63,14 +72,14 @@
   <section class="guide" aria-labelledby="excel-guide">
     {% if ui == 'zh' %}
     <h2 id="excel-guide">Excel 怎么按比例分摊金额？</h2>
-    <p>复制表格数据行，在第一列用斜杠分隔姓名，其余列填金额或其他数值。输入小数比例，例如 0.6 表示 60%。生成汇总后，同名记录按列相加，结果可以粘贴回 Excel。</p>
+    <p>复制表格数据行，在第一列用斜杠分隔姓名，其余列填金额或其他数值。输入小数比例，例如 0.6 表示 60%。生成汇总后，同名记录按列相加，结果可以粘贴回 Excel。每列金额以至少 10 位小数的精度分配，必要时保留输入中的更高精度；末位余量按最大余数顺序补齐，使复制的数值与源合计一致。</p>
     <h2>60/40 分账示例</h2>
     <p>第一列填 <code>张三/李四</code>，第二列填 <code>1000</code>。把张三的比例改为 <code>0.6</code>，李四自动分到 <code>0.4</code>，结果分别是 600 和 400。</p>
     <h2>数据会上传吗？</h2>
     <p>表格计算在当前浏览器中完成，粘贴的单元格内容不会发送到站点服务器。请从 Excel 复制单元格区域，本工具读取其中的文本和值。</p>
     {% else %}
     <h2 id="excel-guide">How do you split amounts proportionally in Excel?</h2>
-    <p>Copy the data rows. Separate names with slashes in the first column and put numeric values in the other columns. Enter shares as decimals, such as 0.6 for 60%. The converter sums matching names by column and lets you paste the results back into Excel.</p>
+    <p>Copy the data rows. Separate names with slashes in the first column and put numeric values in the other columns. Enter shares as decimals, such as 0.6 for 60%. The converter sums matching names by column and lets you paste the results back into Excel. Amounts use at least 10 decimal places of allocation precision, or the higher input precision when needed. Leftover units go to the largest remainders so the copied results match the source totals.</p>
     <h2>Example of a 60/40 split</h2>
     <p>Put <code>Alice/Bob</code> in the first column and <code>1000</code> in the second. Set Alice’s share to <code>0.6</code>. Bob’s share becomes <code>0.4</code>, giving totals of 600 and 400.</p>
     <h2>Is my spreadsheet data uploaded?</h2>

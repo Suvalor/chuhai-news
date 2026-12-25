@@ -126,7 +126,11 @@ def test_excel_ratio_converter_discovery(c):
     assert page.status_code == 200 and f'<link rel="canonical" href="{url}">' in page.text
     assert '<h1>Excel 比例分摊计算器</h1>' in page.text and '"@type": "WebApplication"' in page.text
     assert 'id="sourceInput"' in page.text and "googletagmanager.com" not in page.text
-    assert '<h1>Excel Ratio Converter</h1>' in c.get(path, headers={"Cookie": "ui=en"}).text
+    assert 'id="numberConvention"' in page.text and 'id="validationStatus"' in page.text
+    assert 'id="reconciliationStatus"' in page.text
+    english = c.get(path, headers={"Cookie": "ui=en"}).text
+    assert '<h1>Excel Ratio Converter</h1>' in english
+    assert 'Decimal comma: 1.234,56' in english and 'id="numberConvention"' in english
     locs = [e.text for e in ET.fromstring(c.get("/sitemap.xml").content).iter("{http://www.sitemaps.org/schemas/sitemap/0.9}loc")]
     assert url in locs and url in c.get("/llms.txt").text
 
